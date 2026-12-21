@@ -9,10 +9,10 @@ are missing. The export closes with a ``Volume Total:`` line that is not a deben
 from __future__ import annotations
 
 from collections.abc import Callable
-from decimal import Decimal
 
 import pandas as pd
 
+from opendata_debenturescombr._internal.utils.characteristics_frame import _to_decimal
 from opendata_debenturescombr._internal.utils.snd_export import upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
@@ -34,15 +34,6 @@ def _clean_text(ser_raw: pd.Series) -> pd.Series:
 def _to_date(ser_text: pd.Series) -> pd.Series:
     """Parse ``d/m/yyyy`` text to ``date`` (missing stays missing; other text raises)."""
     return pd.to_datetime(ser_text, format="%d/%m/%Y", errors="raise").dt.date
-
-
-@type_checker
-def _to_decimal(ser_text: pd.Series) -> pd.Series:
-    """Parse decimal-comma text (``1.234,56``) to ``Decimal``; missing becomes ``None``."""
-    return ser_text.map(
-        lambda str_value: Decimal(str_value.replace(".", "").replace(",", ".")),
-        na_action="ignore",
-    ).astype("object")
 
 
 @type_checker

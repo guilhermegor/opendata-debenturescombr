@@ -123,6 +123,14 @@ def test_read_primary_offers_parses_the_decimal_comma(df_offers: pd.DataFrame) -
     assert df_offers["VOLUME_EM_MOEDA_DA_EPOCA"].iloc[0] == Decimal("77500000.00")
 
 
+def test_read_primary_offers_reads_every_volume_exactly(df_offers: pd.DataFrame) -> None:
+    """Each volume is the cell's own digits: thousands dots dropped, the comma the point."""
+    assert df_offers["VOLUME_EM_MOEDA_DA_EPOCA"].tolist() == [
+        Decimal(str_line.split("\t")[6].replace(".", "").replace(",", "."))
+        for str_line in _body_lines()[1:-1]
+    ]
+
+
 def test_read_primary_offers_parses_unpadded_dates(df_offers: pd.DataFrame) -> None:
     """``1/12/2026`` (day unpadded) is read as the first of December."""
     assert df_offers["DATA_DE_EMISSAO"].iloc[0] == date(2026, 12, 1)
