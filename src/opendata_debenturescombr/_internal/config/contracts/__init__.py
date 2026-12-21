@@ -41,6 +41,10 @@ from opendata_debenturescombr._internal.config.contracts.secondary_market import
     CONTRACT_SECONDARY_MARKET,
     STR_FIRST_LABEL_SECONDARY_MARKET,
 )
+from opendata_debenturescombr._internal.config.contracts.stock_to_mature import (
+    CONTRACT_STOCK_TO_MATURE,
+    STR_FIRST_LABEL_STOCK_TO_MATURE,
+)
 from opendata_debenturescombr._internal.utils.tabular_reader import (
     ContractError,
     FileContract,  # noqa: TID251 -- contracts are constructed here
@@ -55,6 +59,7 @@ __all__ = [
     "CONTRACT_HISTORICAL_PRICES",
     "CONTRACT_PRIMARY_OFFERS",
     "CONTRACT_SECONDARY_MARKET",
+    "CONTRACT_STOCK_TO_MATURE",
     "ContractError",
     "EXAMPLE_SOURCE",
     "FileContract",
@@ -65,4 +70,5 @@ __all__ = [
     "STR_FIRST_LABEL_HISTORICAL_PRICES",
     "STR_FIRST_LABEL_PRIMARY_OFFERS",
     "STR_FIRST_LABEL_SECONDARY_MARKET",
+    "STR_FIRST_LABEL_STOCK_TO_MATURE",
 ]
