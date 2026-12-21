@@ -284,6 +284,14 @@ def test_read_early_maturities_defaults_to_the_primed_download(
     )
 
 
+def test_read_early_maturities_reads_a_short_thousands_group_exactly(tmp_path: Path) -> None:
+    """``719.200,00`` (one dot group) is 719200.00, not 719.2 or 71920000."""
+    list_row = _data_rows(path_fixture=PATH_EARLY, str_first_label=STR_LABEL_EARLY)[4]
+    assert _read_early(tmp_path)["VOLUME_EMITIDO"].iloc[4] == Decimal(
+        list_row[5].replace(".", "").replace(",", ".")
+    )
+
+
 @pytest.mark.allow_network
 def test_download_primed_writes_the_empty_export_when_the_query_has_no_results(
     *, tmp_path: Path, str_local_base: str
