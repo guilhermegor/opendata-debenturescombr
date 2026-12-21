@@ -27,6 +27,7 @@ from .primary_placement import (
     read_placement_destination,
 )
 from .secondary_market import URL_SECONDARY_MARKET, read_secondary_market
+from .stock_exports import read_stock_by_asset, read_stock_by_period
 from .stock_to_mature import URL_STOCK_TO_MATURE, read_stock_to_mature
 
 
@@ -52,6 +53,8 @@ __all__ = [
     "read_placement_destination",
     "read_primary_offers",
     "read_secondary_market",
+    "read_stock_by_asset",
+    "read_stock_by_period",
     "read_stock_to_mature",
     "URL_AGENTES_FIDUCIARIOS",
     "URL_AVERAGE_TERM",
