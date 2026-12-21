@@ -42,6 +42,7 @@ from .register_history import (
     read_renegotiations,
 )
 from .secondary_market import URL_SECONDARY_MARKET, read_secondary_market
+from .stock_by import URL_STOCK_BY, read_stock_by
 from .stock_exports import read_stock_by_asset, read_stock_by_period
 from .stock_to_mature import URL_STOCK_TO_MATURE, read_stock_to_mature
 
@@ -74,6 +75,7 @@ __all__ = [
     "read_primary_offers",
     "read_renegotiations",
     "read_secondary_market",
+    "read_stock_by",
     "read_stock_by_asset",
     "read_stock_by_period",
     "read_stock_to_mature",
@@ -98,5 +100,6 @@ __all__ = [
     "URL_PRIMARY_OFFERS",
     "URL_RENEGOTIATIONS",
     "URL_SECONDARY_MARKET",
+    "URL_STOCK_BY",
     "URL_STOCK_TO_MATURE",
 ]

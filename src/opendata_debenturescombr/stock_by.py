@@ -1,0 +1,129 @@
+"""SND daily stock by cut: the six ``Estoque por`` pages of debentures.com.br.
+
+Each cut (``Classe``, ``Forma``, ``Garantia``, ``Indexadores``, ``InstrucaoNormativa``,
+``Tipo``) is the same query on ``estoquepor_r.asp`` with no selection (``opcao=100``): the
+stock in R$ per day and category, split into market and treasury. There is no export, so the
+reader parses the HTML result. The figures exist nowhere else: neither the register nor the
+stock-to-mature export carries a daily stock by category.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+import hashlib
+from pathlib import Path
+from urllib.parse import urlencode
+
+import pandas as pd
+
+from opendata_debenturescombr._internal.config.contracts import (
+    CONTRACT_STOCK_BY,
+    DICT_STOCK_BY_FIRST_LABELS,
+)
+from opendata_debenturescombr._internal.utils.daily_cache import (
+    download_daily,
+    resolve_cache_dir,
+)
+from opendata_debenturescombr._internal.utils.http_downloader import DownloadFn, download_file
+from opendata_debenturescombr._internal.utils.provenance import (
+    resolve_package_version,
+    stamp_provenance,
+)
+from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING
+from opendata_debenturescombr._internal.utils.stock_by_frame import parse_stock_by
+from opendata_debenturescombr._internal.utils.typing import type_checker
+
+
+URL_STOCK_BY = "https://www.debentures.com.br/exploreosnd/consultaadados/estoque/estoquepor_r.asp"
+
+
+@type_checker
+def _build_url(str_kind: str, *, dt_start: date, dt_end: date) -> str:
+    """Return the query URL of one cut (``moeda=1`` is R$, ``opcao=100`` is no selection)."""
+    str_query = urlencode(
+        {
+            "op_Rel": str_kind,
+            "op_exc": "False",
+            "opcao": "100",
+            "dt_ini": f"{dt_start:%d/%m/%Y}",
+            "dt_fim": f"{dt_end:%d/%m/%Y}",
+            "moeda": "1",
+        },
+        safe="/",
+    )
+    return f"{URL_STOCK_BY}?{str_query}"
+
+
+@type_checker
+def read_stock_by(
+    str_kind: str,
+    *,
+    dt_start: date,
+    dt_end: date,
+    dt_reference: date | None = None,
+    path_cache_dir: Path | None = None,
+    bool_use_cache: bool = True,
+    fn_download: DownloadFn = download_file,
+) -> pd.DataFrame:
+    """Read one ``Estoque por`` cut of the SND: daily stock in R$ by category.
+
+    Source: https://www.debentures.com.br/exploreosnd/consultaadados/estoque/estoquepor_f.asp
+
+    Parameters
+    ----------
+    str_kind : str
+        The cut, as the source names it: ``"Classe"``, ``"Forma"``, ``"Garantia"``,
+        ``"Indexadores"``, ``"InstrucaoNormativa"`` or ``"Tipo"``.
+    dt_start : datetime.date
+        First stock day of the range.
+    dt_end : datetime.date
+        Last stock day of the range.
+    dt_reference : datetime.date, optional
+        The day keying the daily cache; defaults to today.
+    path_cache_dir : pathlib.Path, optional
+        Directory for the daily cache; defaults to ``$XDG_CACHE_HOME/opendata-debenturescombr``.
+    bool_use_cache : bool, optional
+        ``False`` re-downloads even when the day's file is cached, by default ``True``.
+    fn_download : DownloadFn, optional
+        The download seam, injected so tests never touch the network.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per stock day and category: ``DATA_DO_ESTOQUE`` as ``date``, ``MOEDA``, the
+        cut's column named after the source label (``CLASSE``, ``FORMA``, ``GARANTIA_ESPECIE``,
+        ``TIPO_DE_REMUNERACAO``, ``INSTRUCAO_NORMATIVA`` or ``TIPO_DE_CORRECAO``), ``MERCADO``,
+        ``TESOURARIA`` and ``TOTAL`` as ``Decimal``, then the provenance columns. Days without
+        stock are absent; an empty range returns an empty frame.
+
+    Raises
+    ------
+    ValueError
+        When ``str_kind`` is not one of the six cuts, or the page layout changed.
+    """
+    if str_kind not in DICT_STOCK_BY_FIRST_LABELS:
+        raise ValueError(
+            f"unknown stock-by cut {str_kind!r}; expected {list(DICT_STOCK_BY_FIRST_LABELS)}"
+        )
+    str_url = _build_url(str_kind, dt_start=dt_start, dt_end=dt_end)
+    path_page = download_daily(
+        str_url,
+        path_cache_dir=resolve_cache_dir(path_cache_dir),
+        str_key=f"snd-stock-by-{str_kind.lower()}-{dt_start:%Y%m%d}-{dt_end:%Y%m%d}",
+        dt_reference=dt_reference or date.today(),
+        str_suffix=".html",
+        bool_use_cache=bool_use_cache,
+        fn_download=fn_download,
+    )
+    bytes_page = path_page.read_bytes()
+    df_stock = parse_stock_by(
+        bytes_page.decode(STR_SND_ENCODING),
+        str_first_label=DICT_STOCK_BY_FIRST_LABELS[str_kind],
+    )
+    return stamp_provenance(
+        df_stock,
+        str_url=str_url,
+        cls_contract=CONTRACT_STOCK_BY,
+        str_content_hash=hashlib.sha256(bytes_page).hexdigest(),
+        str_package_version=resolve_package_version("opendata-debenturescombr"),
+    )

@@ -535,3 +535,54 @@ Siga a convenção de uma classe por arquivo: funções utilitárias sem estado 
 | Docstrings | Estilo NumPy; explique o *porquê*, não o *quê* |
 | Nomes de variáveis | Com prefixo de tipo (`str_`, `list_`, `cls_`, `dict_`, …) |
 | Testes | `unittest`; uma asserção por teste; nome no formato `test_<unit>_<scenario>_<expected>` |
+
+## Módulo: `stock_by`
+
+Lê os seis cortes "Estoque por" do SND (Classe, Forma, Garantia, Indexadores, Instrução
+Normativa e Tipo) de <https://www.debentures.com.br>.
+
+### `read_stock_by(str_kind, *, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Consulta `estoquepor_r.asp` sem seleção (`opcao=100`, em R$) para o intervalo e devolve uma linha
+por dia de estoque e categoria. `str_kind` é o nome do corte na fonte: `Classe`, `Forma`,
+`Garantia`, `Indexadores`, `InstrucaoNormativa` ou `Tipo`. As colunas seguem os rótulos da fonte em
+UPPER_SNAKE: `DATA_DO_ESTOQUE` como `date`, `MOEDA`, a coluna do corte (`CLASSE`, `FORMA`,
+`GARANTIA_ESPECIE`, `TIPO_DE_REMUNERACAO`, `INSTRUCAO_NORMATIVA` ou `TIPO_DE_CORRECAO`), `MERCADO`,
+`TESOURARIA` e `TOTAL` como `Decimal`, seguidas das colunas de proveniência. As linhas
+`Total do dia` não entram; dias sem estoque não aparecem e um intervalo sem resposta devolve um
+quadro vazio. Não há exportação: o leitor lê a tabela HTML.
+
+```python
+from datetime import date
+
+from opendata_debenturescombr import read_stock_by
+
+df_estoque = read_stock_by("Garantia", dt_start=date(2026, 12, 15), dt_end=date(2026, 12, 16))
+```
+
+### `URL_STOCK_BY`
+
+A URL de `estoquepor_r.asp`; a coluna `url` de cada linha traz a consulta completa.
+
+---
+
+## Adicionando novos módulos
+
+Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:
+
+```python
+from <package_name> import my_function
+```
+
+Siga a convenção de uma classe por arquivo: funções utilitárias sem estado compartilhado ficam no nível do módulo, e não dentro de uma classe.
+
+---
+
+## Convenções
+
+| Convenção | Regra |
+|-----------|-------|
+| Type hints | Obrigatórias em todas as funções públicas, inclusive o retorno `-> None` |
+| Docstrings | Estilo NumPy; explique o *porquê*, não o *quê* |
+| Nomes de variáveis | Com prefixo de tipo (`str_`, `list_`, `cls_`, `dict_`, …) |
+| Testes | `unittest`; uma asserção por teste; nome no formato `test_<unit>_<scenario>_<expected>` |
