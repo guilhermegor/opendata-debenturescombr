@@ -110,10 +110,13 @@ def test_read_event_unit_prices_types_the_cells(
     assert isinstance(df_events[str_column].iloc[0], type_expected)
 
 
-def test_read_event_unit_prices_parses_the_decimal_comma(df_events: pd.DataFrame) -> None:
-    """The first PU is read as the exact decimal the source writes."""
-    str_pu = _source_lines()[1][3]
-    assert df_events["PU_DE_EVENTO"].iloc[0] == Decimal(str_pu.replace(",", "."))
+@pytest.mark.parametrize("int_row", [0, -1])
+def test_read_event_unit_prices_parses_the_decimal_comma(
+    df_events: pd.DataFrame, *, int_row: int
+) -> None:
+    """A comma PU and a whole-number PU are read as the exact decimal the source writes."""
+    str_pu = _source_lines()[1:][int_row][3]
+    assert df_events["PU_DE_EVENTO"].iloc[int_row] == Decimal(str_pu.replace(",", "."))
 
 
 def test_read_event_unit_prices_stamps_the_source_url(df_events: pd.DataFrame) -> None:

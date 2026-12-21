@@ -2,17 +2,17 @@
 
 Columns are renamed from the source label to UPPER_SNAKE (``snd_export.upper_snake``). The
 date is ``dd/mm/yyyy`` and the PU uses a decimal comma (parsed to ``Decimal``, never
-``float``). Blank cells and the ``-`` placeholder are missing.
+``float``, by the shared strict parser). Blank cells and the ``-`` placeholder are missing.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from decimal import Decimal, InvalidOperation
 import re
 
 import pandas as pd
 
+from opendata_debenturescombr._internal.utils.characteristics_frame import _to_decimal
 from opendata_debenturescombr._internal.utils.snd_export import upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
@@ -54,20 +54,6 @@ def _to_date(ser_text: pd.Series) -> pd.Series:
 
 
 @type_checker
-def _decimal_or_raise(str_value: str) -> Decimal:
-    """Parse one decimal-comma cell, turning ``InvalidOperation`` into ``ValueError``."""
-    try:
-        return Decimal(str_value.replace(".", "").replace(",", "."))
-    except InvalidOperation as err:
-        raise ValueError(f"malformed decimal cell: {str_value!r}") from err
-
-
-@type_checker
-def _to_decimal(ser_text: pd.Series) -> pd.Series:
-    """Parse decimal-comma text (``1.234,56``) to ``Decimal``; missing becomes ``None``."""
-    return ser_text.map(_decimal_or_raise, na_action="ignore").astype("object")
-
-
 @type_checker
 def _identity(ser_text: pd.Series) -> pd.Series:
     """Return a text column unchanged."""
