@@ -402,6 +402,39 @@ faixa sem dia de estoque do ativo, a fonte responde com corpo vazio e a leitura 
 
 ---
 
+## Módulo: `register_exits`
+
+Lê as duas exportações do SND sobre ativos que saíram do registro: vencimentos antecipados e
+registros excluídos. Intervalo sem resultado devolve um quadro vazio (com as colunas), não erro.
+
+### `read_early_maturities(*, dt_start, dt_end, bool_include_excluded=True, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=None) -> pd.DataFrame`
+
+Lê "Vencimentos Antecipados". A fonte só responde dentro de uma sessão preparada por um POST em
+`vencimentosantecipados_r.asp` com as mesmas datas (`dd/mm/aaaa`); o leitor faz os dois passos com
+o mesmo cookie. Colunas: `DATA_DA_DECLARACOES` e `DATA_EMISSAO` como `date`, `VOLUME_EMITIDO` e
+`ESTOQUE_EM_R` como `Decimal`, `ATIVO`, `EMISSOR` e `UNIDADE_MONETARIA` como texto, seguidas das
+colunas de proveniência. A linha final `Total` da fonte é descartada.
+
+```python
+from datetime import date
+
+from opendata_debenturescombr import read_early_maturities
+
+df_antecipados = read_early_maturities(dt_start=date(2000, 1, 1), dt_end=date(2026, 12, 21))
+```
+
+### `read_excluded_registrations(*, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Lê "Registros Excluídos". A fonte filtra por mês (`MM/AAAA`), então apenas mês e ano das datas
+valem. Colunas: `DATA_DE_SAIDA` como `date`, `ATIVO`, `EMISSOR` e `MOTIVO` como texto (`MOTIVO` vem
+em branco na maioria das linhas), seguidas das colunas de proveniência.
+
+### `URL_EARLY_MATURITIES` e `URL_EXCLUDED_REGISTRATIONS`
+
+As URLs das exportações, gravadas na coluna `url` de cada linha.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:

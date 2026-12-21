@@ -188,3 +188,41 @@ def _check_unique_names(idx_columns: pd.Index) -> None:
 def _identity(ser_text: pd.Series) -> pd.Series:
     """Return a text column unchanged."""
     return ser_text
+
+
+@type_checker
+def normalise_typed(
+    df_raw: pd.DataFrame,
+    *,
+    tuple_date_cols: tuple[str, ...] = (),
+    tuple_decimal_cols: tuple[str, ...] = (),
+) -> pd.DataFrame:
+    """Rename an SND export to UPPER_SNAKE and type the named date and decimal columns.
+
+    The same cleaning as :func:`normalise_characteristics`, for exports that carry no counts.
+
+    Parameters
+    ----------
+    df_raw : pd.DataFrame
+        The contract-validated text frame with the source's column labels.
+    tuple_date_cols : tuple of str, optional
+        Output names of the ``dd/mm/yyyy`` columns.
+    tuple_decimal_cols : tuple of str, optional
+        Output names of the decimal-comma columns.
+
+    Returns
+    -------
+    pd.DataFrame
+        The renamed frame; every other column stays stripped text, missing cells are ``NA``.
+
+    Raises
+    ------
+    ValueError
+        When a date or decimal cell holds text of another shape (the layout changed).
+    """
+    dict_parsers = {
+        **dict.fromkeys(tuple_date_cols, _to_date),
+        **dict.fromkeys(tuple_decimal_cols, _to_decimal),
+    }
+    df_text = df_raw.rename(columns=column_name).apply(_clean_text)
+    return df_text.apply(lambda ser_col: dict_parsers.get(str(ser_col.name), _identity)(ser_col))
