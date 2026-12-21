@@ -52,11 +52,13 @@ URL_PLACEMENT_DESTINATION = _URL_BASE + "destinodecolocacao_e.asp"
 URL_DISTRIBUTION_PROGRAMS = _URL_BASE + "programa_distribuicao_e.asp"
 
 
+@type_checker
 def _keep_body(bytes_body: bytes) -> bytes:
     """Return the body unchanged (the export has a one-row header)."""
     return bytes_body
 
 
+@type_checker
 def _read_export(  # noqa: PLR0913 -- the shared read path; each argument is one real difference
     *,
     str_url: str,

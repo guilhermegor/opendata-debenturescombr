@@ -1,5 +1,8 @@
 """Data contracts for the three SND primary-market placement exports.
 
+``STR_FIRST_LABEL_DESTINATION`` is four tabs: the destination header opens with the blank
+cells above the fixed columns, so its first line starts with tabs, not with a label.
+
 Pinned from the live exports of 2026-12-21 with ``bin/pin_contract_oracle.py`` after the
 preamble was stripped, so each tuple is the header the source produced, in source order.
 ``destinodecolocacao_e.asp`` has a two-row header; its tuple is the pinned header of the
@@ -15,8 +18,6 @@ from opendata_debenturescombr._internal.utils.tabular_reader import (
 
 
 STR_FIRST_LABEL_COMMISSION = "Emissor"
-# The destination header opens with the blank cells above the fixed columns, so its first
-# line starts with tabs rather than with a label.
 STR_FIRST_LABEL_DESTINATION = "\t\t\t\t"
 STR_FIRST_LABEL_PROGRAMS = "Programa Distribuicao"
 

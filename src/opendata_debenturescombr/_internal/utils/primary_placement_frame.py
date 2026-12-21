@@ -14,7 +14,6 @@ thousands separator (``Int64``), and blank cells and the ``-`` placeholder are m
 from __future__ import annotations
 
 from collections.abc import Callable
-from itertools import accumulate
 
 import pandas as pd
 
@@ -57,6 +56,9 @@ TUPLE_PROGRAMS_DECIMAL_COLS = ("VOLUME_TOTAL",)
 def merge_destination_header(bytes_body: bytes) -> bytes:
     """Collapse the two header rows of the destination export into one source-label row.
 
+    The carried class label is only meaningful on the subscriber pairs; the fixed columns
+    precede the first class label, carry an empty one and keep their own label.
+
     Each column is named ``"<investor class> <column label>"`` (the class label is carried
     across its pair of columns); fixed columns keep their second-row label, and a column
     labelled only in the first row keeps that label.
@@ -75,18 +77,13 @@ def merge_destination_header(bytes_body: bytes) -> bytes:
     list_group = list_lines[0].decode(STR_SND_ENCODING).rstrip("\r\n").split(_STR_SEP)
     list_label = list_lines[1].decode(STR_SND_ENCODING).rstrip("\r\n").split(_STR_SEP)
     list_label += [""] * (len(list_group) - len(list_label))
-    list_carried = list(
-        accumulate(
-            (str_cell.strip() for str_cell in list_group),
-            lambda str_prev, str_cell: str_cell or str_prev,
-        )
-    )
+    list_carried: list[str] = []
+    for str_cell in list_group:
+        list_carried.append(str_cell.strip() or (list_carried[-1] if list_carried else ""))
     list_merged = [
         f"{str_group} {str_label.strip()}".strip() if str_label.strip() else str_group
         for str_group, str_label in zip(list_carried, list_label, strict=True)
     ]
-    # shortcut: the carried class label is only valid on the subscriber pairs; the fixed
-    # columns precede the first class label so they carry "" and keep their own label.
     bytes_header = _STR_SEP.join(list_merged).encode(STR_SND_ENCODING) + b"\r\n"
     return bytes_header + b"".join(list_lines[2:])
 
@@ -99,11 +96,13 @@ def _to_integer(ser_text: pd.Series) -> pd.Series:
     )
 
 
+@type_checker
 def _rename(str_label: str) -> str:
     """Return the UPPER_SNAKE name of a label (``%`` and ``US$`` spelt as the source reads)."""
     return upper_snake(str_label.replace("%", "Percent").replace("US$", "US"))
 
 
+@type_checker
 def _normalise(
     *, df_raw: pd.DataFrame, dict_parsers: dict[str, Callable[[pd.Series], pd.Series]]
 ) -> pd.DataFrame:
