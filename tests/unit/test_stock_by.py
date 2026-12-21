@@ -186,5 +186,12 @@ def test_parse_stock_by_rejects_a_page_without_blocks() -> None:
 def test_parse_stock_by_rejects_a_malformed_amount() -> None:
     """An amount that is not a decimal-comma number raises ``ValueError``."""
     str_html = _read_html("estoquepor_r_Forma.html").replace("3.443.845.819,00", "n/d", 1)
-    with pytest.raises(ValueError, match="malformed amount"):
+    with pytest.raises(ValueError, match="malformed decimal-comma"):
+        parse_stock_by(str_html, str_first_label="Forma")
+
+
+def test_parse_stock_by_rejects_a_decimal_point_amount() -> None:
+    """``3.5`` would read as 35 under a dot-dropping parser; it must raise instead."""
+    str_html = _read_html("estoquepor_r_Forma.html").replace("3.443.845.819,00", "3.5", 1)
+    with pytest.raises(ValueError, match="malformed decimal-comma"):
         parse_stock_by(str_html, str_first_label="Forma")

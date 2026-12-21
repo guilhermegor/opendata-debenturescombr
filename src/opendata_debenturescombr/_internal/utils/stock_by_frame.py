@@ -2,21 +2,22 @@
 
 The page repeats one block per stock day: a ``Data do Estoque: <date> - Moeda: <currency>``
 row, a header row (the cut's label, ``Mercado``, ``Tesouraria(*)``, ``Total``), one row per
-category and a ``Total do dia`` row. Amounts use a decimal comma; the last category of the first
-day can come as ``+ 6353249379,94`` (sign, no thousands dots) and its label with a leading ``*``.
-Both are normalised. Column names follow the source labels in UPPER_SNAKE.
+category and a ``Total do dia`` row. Amounts are decimal-comma, parsed by the register's strict
+parser (a decimal point or a mixed mark raises). The last category of some days comes as
+``+ 6353249379,94`` (sign, no thousands dots) with a leading ``*`` on its label; both are
+stripped. Column names follow the source labels in UPPER_SNAKE.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
 import html
 import re
 
 import pandas as pd
 
 from opendata_debenturescombr._internal.config.contracts import CONTRACT_STOCK_BY
+from opendata_debenturescombr._internal.utils.characteristics_frame import _to_decimal
 from opendata_debenturescombr._internal.utils.snd_export import upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
@@ -44,12 +45,9 @@ def _cells(str_row: str) -> list[str]:
 
 
 @type_checker
-def _to_decimal(str_cell: str) -> Decimal:
-    """Parse ``1.234,56`` or ``+ 1234,56`` to ``Decimal``; anything else raises ``ValueError``."""
-    try:
-        return Decimal(str_cell.lstrip("+ ").replace(".", "").replace(",", "."))
-    except InvalidOperation as err:
-        raise ValueError(f"malformed amount cell: {str_cell!r}") from err
+def _unsign(str_cell: str) -> str:
+    """Drop the ``+ `` the source prints before a market amount it computed (``+ 123,4``)."""
+    return str_cell.removeprefix("+ ")
 
 
 @type_checker
@@ -75,7 +73,7 @@ def _block_records(
             "MOEDA": str_currency.strip(),
             upper_snake(str_first_label): list_cells[0].lstrip("*"),
             **{
-                upper_snake(str_label): _to_decimal(str_cell)
+                upper_snake(str_label): _unsign(str_cell)
                 for str_label, str_cell in zip(tuple_header[1:], list_cells[1:], strict=True)
             },
         }
@@ -122,4 +120,7 @@ def parse_stock_by(str_html: str, *, str_first_label: str) -> pd.DataFrame:
         for tuple_block in list_blocks
         for dict_record in _block_records(tuple_block, str_first_label=str_first_label)
     ]
-    return pd.DataFrame(list_records, columns=list_cols)
+    df_text = pd.DataFrame(list_records, columns=list_cols)
+    list_amounts = list_cols[3:]
+    df_text[list_amounts] = df_text[list_amounts].apply(_to_decimal)
+    return df_text
