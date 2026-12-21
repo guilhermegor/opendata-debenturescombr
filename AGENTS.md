@@ -99,8 +99,7 @@ pickles) shows the `_internal` path, so moving the file later is a pickle-compat
   import, matching the dependency-injection rule below.
 - **Logging via dependency injection** — never hard-import a logging backend in a helper;
   inject a logger (stdlib default), as `_internal/utils/retry/log_emitter.py`'s `LogEmitter`
-  shows. The
-  in-repo `logs.py` helper is **opt-in** at scaffold time; see `_internal/utils/CLAUDE.md`.
+  shows.
 - **Every imported package is a direct dependency.** If a module `import`s a package, declare
   it in `pyproject.toml` — even when it is already installed transitively via another dep. A
   transitive presence is an accident of another package's tree and breaks silently the day that

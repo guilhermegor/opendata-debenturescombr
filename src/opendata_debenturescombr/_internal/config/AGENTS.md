@@ -18,9 +18,9 @@ pure data declaration, but it still declares a *contract to conform to*, so it l
 
 ⚠️ `ports/` and `schemas/` are an **opt-in tier** — a single-purpose library should carry
 **neither** (an interface with one implementation is over-abstraction). This library ships neither:
-add `ports/` (or `schemas/`) only when the library really
-grows two macro-sections over a shared domain — or, for `schemas/` only, its product is the
-models themselves.
+add `ports/` only when the library really grows two
+macro-sections over a shared domain, and `schemas/` only when its product is the models
+themselves.
 
 ## The `contracts/` sub-package
 
