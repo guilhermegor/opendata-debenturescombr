@@ -54,6 +54,7 @@ def _to_date(ser_text: pd.Series) -> pd.Series:
     return pd.to_datetime(ser_text, format="%d/%m/%Y", errors="raise").dt.date
 
 
+@type_checker
 def _decimal_or_raise(str_value: str) -> Decimal:
     """Parse one decimal-comma cell, turning ``InvalidOperation`` into ``ValueError``."""
     try:
