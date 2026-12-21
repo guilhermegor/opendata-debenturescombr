@@ -39,9 +39,10 @@ def _asset_labels(list_lines: list[str], *, int_width: int) -> list[str]:
     list_group = list_lines[0].split("\t")
     list_group += [""] * (int_width - len(list_group))
     list_sub = list_lines[1].split("\t")[:int_width]
-    list_filled = accumulate(list_group, lambda str_prev, str_cur: str_cur or str_prev)
+    list_filled = accumulate(list_group, lambda str_prev, str_cur: str_cur or str_prev, initial="")
     return [
-        f"{str_group} {str_sub}" for str_group, str_sub in zip(list_filled, list_sub, strict=True)
+        f"{str_group} {str_sub}"
+        for str_group, str_sub in zip(list(list_filled)[1:], list_sub, strict=True)
     ]
 
 
