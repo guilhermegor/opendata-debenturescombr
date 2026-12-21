@@ -9,7 +9,7 @@ an aggregate and not an asset.
 from __future__ import annotations
 
 from collections.abc import Callable
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import re
 
 import pandas as pd
@@ -54,13 +54,18 @@ def _to_date(ser_text: pd.Series) -> pd.Series:
     return pd.to_datetime(ser_text, format="%d/%m/%Y", errors="raise").dt.date
 
 
+def _decimal_or_raise(str_value: str) -> Decimal:
+    """Parse one decimal-comma cell, turning ``InvalidOperation`` into ``ValueError``."""
+    try:
+        return Decimal(str_value.replace(".", "").replace(",", "."))
+    except InvalidOperation as err:
+        raise ValueError(f"malformed decimal cell: {str_value!r}") from err
+
+
 @type_checker
 def _to_decimal(ser_text: pd.Series) -> pd.Series:
     """Parse decimal-comma text (``1.234,56``) to ``Decimal``; missing becomes ``None``."""
-    return ser_text.map(
-        lambda str_value: Decimal(str_value.replace(".", "").replace(",", ".")),
-        na_action="ignore",
-    ).astype("object")
+    return ser_text.map(_decimal_or_raise, na_action="ignore").astype("object")
 
 
 @type_checker
