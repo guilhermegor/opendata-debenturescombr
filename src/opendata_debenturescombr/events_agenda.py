@@ -78,6 +78,11 @@ def read_events_agenda(
     ------
     ValueError
         When the export has no header row or a date or rate column holds text of another shape.
+
+    Notes
+    -----
+    Every data line ends with one tab more than the header has columns, which would make pandas
+    take the first column as the index; the trailing tab is dropped before the read.
     """
     path_export = download_daily(
         URL_EVENTS_AGENDA,
@@ -93,8 +98,6 @@ def read_events_agenda(
     )
     with tempfile.TemporaryDirectory() as str_tmp:
         path_body = Path(str_tmp) / "body.csv"
-        # Every data line ends with one tab more than the header has columns; pandas would
-        # then take the first column as the index.
         path_body.write_bytes(_RE_TRAILING_TAB.sub(b"", bytes_body))
         df_raw = read_table(
             path_body,
