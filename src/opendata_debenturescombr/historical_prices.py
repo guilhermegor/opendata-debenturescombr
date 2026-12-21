@@ -29,10 +29,16 @@ from opendata_debenturescombr._internal.utils.provenance import (
     resolve_package_version,
     stamp_provenance,
 )
-from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
+from opendata_debenturescombr._internal.utils.snd_export import (
+    STR_SND_ENCODING,
+    strip_footer,
+    strip_preamble,
+)
 from opendata_debenturescombr._internal.utils.tabular_reader import read_table
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
+
+_STR_FOOTER_LABEL = "Valores expressos"
 
 URL_HISTORICAL_PRICES = (
     "https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/"
@@ -95,7 +101,12 @@ def read_historical_prices(
     )
     path_body = path_export.with_suffix(".body.csv")
     path_body.write_bytes(
-        strip_preamble(path_export.read_bytes(), str_first_label=STR_FIRST_LABEL_HISTORICAL_PRICES)
+        strip_footer(
+            strip_preamble(
+                path_export.read_bytes(), str_first_label=STR_FIRST_LABEL_HISTORICAL_PRICES
+            ),
+            str_footer_label=_STR_FOOTER_LABEL,
+        )
     )
     df_raw = read_table(
         path_body,

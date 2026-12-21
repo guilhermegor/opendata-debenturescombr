@@ -53,6 +53,32 @@ def strip_preamble(bytes_raw: bytes, *, str_first_label: str) -> bytes:
 
 
 @type_checker
+def strip_footer(bytes_body: bytes, *, str_footer_label: str) -> bytes:
+    """Drop the legend line some SND exports append after the data rows.
+
+    Parameters
+    ----------
+    bytes_body : bytes
+        The export from its header row on.
+    str_footer_label : str
+        The text the legend line starts with (e.g. ``"NOTAS:"``).
+
+    Returns
+    -------
+    bytes
+        Everything before the first line starting with ``str_footer_label``; the input
+        unchanged when no line does.
+    """
+    bytes_label = str_footer_label.encode(STR_SND_ENCODING)
+    list_lines = bytes_body.splitlines(keepends=True)
+    int_footer = next(
+        (i for i, bytes_line in enumerate(list_lines) if bytes_line.startswith(bytes_label)),
+        len(list_lines),
+    )
+    return b"".join(list_lines[:int_footer])
+
+
+@type_checker
 def upper_snake(str_label: str) -> str:
     """Return a source label in UPPER_SNAKE without accents.
 

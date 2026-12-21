@@ -2,7 +2,11 @@
 
 import pytest
 
-from opendata_debenturescombr._internal.utils.snd_export import strip_preamble, upper_snake
+from opendata_debenturescombr._internal.utils.snd_export import (
+    strip_footer,
+    strip_preamble,
+    upper_snake,
+)
 
 
 _BYTES_EXPORT = (
@@ -38,3 +42,15 @@ def test_strip_preamble_without_header_raises() -> None:
 def test_upper_snake(*, str_label: str, str_expected: str) -> None:
     """Source labels become UPPER_SNAKE without accents or punctuation."""
     assert upper_snake(str_label) == str_expected
+
+
+def test_strip_footer_drops_the_legend_and_everything_after() -> None:
+    """The legend line and what follows it are dropped, the data rows kept byte for byte."""
+    assert strip_footer(
+        b"A\tB\r\n1\t2\r\n\r\nNOTAS: x\r\nmore\r\n", str_footer_label="NOTAS:"
+    ) == (b"A\tB\r\n1\t2\r\n\r\n")
+
+
+def test_strip_footer_without_legend_keeps_the_export() -> None:
+    """An export with no legend line comes back unchanged."""
+    assert strip_footer(b"A\tB\r\n1\t2\r\n", str_footer_label="NOTAS:") == b"A\tB\r\n1\t2\r\n"

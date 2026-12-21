@@ -18,3 +18,7 @@ Data do PU	Ativo	Valor Nominal	Juros	Prêmio	Preço Unitário	Critério de Cálculo	S
 19/12/2025	ACEW11	1.000,437340	1,477565	-	1.001,914905	Padrão - SND	Reg.	
 19/12/2025	ACHE14	1.000,000000	53,604798	-	1.053,604798	Padrão - SND	Reg.	
 19/12/2025	ACHE15	1.000,000000	2,318034	-	1.002,318034	Padrão - SND	Reg.	
+
+
+Valores expressos em reais.
+Os valores refletem a nossa interpretação da escritura de emissão, não implicando em aceitação de compromisso legal ou financeiro.

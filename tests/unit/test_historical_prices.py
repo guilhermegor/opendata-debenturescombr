@@ -9,7 +9,11 @@ import pandas as pd
 import pytest
 
 from opendata_debenturescombr._internal.config.contracts import CONTRACT_HISTORICAL_PRICES
-from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
+from opendata_debenturescombr._internal.utils.snd_export import (
+    STR_SND_ENCODING,
+    strip_footer,
+    strip_preamble,
+)
 from opendata_debenturescombr.historical_prices import (
     URL_HISTORICAL_PRICES,
     read_historical_prices,
@@ -31,8 +35,15 @@ def _fixture_lines() -> list[str]:
     list of str
         Header first, then one line per data row.
     """
-    bytes_body = strip_preamble(PATH_FIXTURE.read_bytes(), str_first_label="Data do PU")
-    return bytes_body.decode(STR_SND_ENCODING).splitlines()
+    bytes_body = strip_footer(
+        strip_preamble(PATH_FIXTURE.read_bytes(), str_first_label="Data do PU"),
+        str_footer_label="Valores expressos",
+    )
+    return [
+        str_line
+        for str_line in bytes_body.decode(STR_SND_ENCODING).splitlines()
+        if str_line.strip()
+    ]
 
 
 def _fake_download(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
@@ -138,3 +149,8 @@ def test_read_historical_prices_rejects_an_inverted_range(tmp_path: Path) -> Non
         read_historical_prices(
             dt_start=DT_END, dt_end=DT_START, path_cache_dir=tmp_path, fn_download=_fake_download
         )
+
+
+def test_read_historical_prices_ignores_the_footer_legend(df_prices: pd.DataFrame) -> None:
+    """The free-text legend closing the real export is no data row."""
+    assert not df_prices["ATIVO"].str.startswith("Valores").any()
