@@ -133,7 +133,7 @@ def test_read_historical_prices_turns_the_dash_placeholder_into_missing(
     df_prices: pd.DataFrame,
 ) -> None:
     """The source writes ``-`` for "not applicable"; it is missing, not text."""
-    assert df_prices["PREMIO"].isna().all()
+    assert pd.isna(df_prices["PREMIO"].iloc[0])
 
 
 def test_read_historical_prices_stamps_the_range_url(df_prices: pd.DataFrame) -> None:
@@ -154,3 +154,10 @@ def test_read_historical_prices_rejects_an_inverted_range(tmp_path: Path) -> Non
 def test_read_historical_prices_ignores_the_footer_legend(df_prices: pd.DataFrame) -> None:
     """The free-text legend closing the real export is no data row."""
     assert not df_prices["ATIVO"].str.startswith("Valores").any()
+
+
+def test_read_historical_prices_reads_the_premium_exactly(df_prices: pd.DataFrame) -> None:
+    """A premium written with a decimal comma keeps every digit the source wrote."""
+    str_raw = next(s for s in _fixture_lines() if s.split("\t")[1] == "TUPY15").split("\t")[4]
+    ser_premium = df_prices.loc[df_prices["ATIVO"] == "TUPY15", "PREMIO"]
+    assert ser_premium.iloc[0] == Decimal(str_raw.replace(",", "."))
