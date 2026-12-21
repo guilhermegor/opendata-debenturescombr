@@ -12,7 +12,6 @@ from opendata_debenturescombr._internal.utils.tabular_reader import (
 )
 
 
-# op_Rel value -> label the page gives the cut's first column
 DICT_STOCK_BY_FIRST_LABELS = {
     "Classe": "Classe",
     "Forma": "Forma",

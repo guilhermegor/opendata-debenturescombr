@@ -23,6 +23,7 @@ from opendata_debenturescombr._internal.utils.typing import type_checker
 
 STR_NO_RESPONSE = "Não existe resposta"
 _STR_TOTAL_ROW = "Total do dia"
+_INT_TABLE_CELLS = 4
 _RE_BLOCK = re.compile(
     r"Data do Estoque:\s*<strong>\s*(\d{2}/\d{2}/\d{4})\s*</strong>\s*-\s*Moeda:\s*"
     r"<strong>([^<]*)</strong>(.*?)(?=Data do Estoque:|\Z)",
@@ -65,7 +66,7 @@ def _block_records(
     """Return one record per category of one stock-day block, header checked first."""
     str_date, str_currency, str_body = tuple_block
     list_rows = [_cells(str_row) for str_row in _RE_ROW.findall(str_body)]
-    list_rows = [list_cells for list_cells in list_rows if len(list_cells) == 4]
+    list_rows = [list_cells for list_cells in list_rows if len(list_cells) == _INT_TABLE_CELLS]
     tuple_header = (str_first_label, *CONTRACT_STOCK_BY.tuple_required)
     _check_header(list_rows, tuple_header=tuple_header)
     return [
