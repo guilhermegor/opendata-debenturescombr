@@ -186,7 +186,12 @@ def read_early_maturities(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download
         or partial(
-            download_primed, str_prime_url=_URL_EARLY_MATURITIES_PRIME, dict_prime_form=dict_form
+            download_primed,
+            str_prime_url=_URL_EARLY_MATURITIES_PRIME,
+            dict_prime_form=dict_form,
+            bytes_if_empty="\t".join(CONTRACT_EARLY_MATURITIES.tuple_required).encode(
+                STR_SND_ENCODING
+            ),
         ),
     )
     return stamp_provenance(

@@ -20,6 +20,7 @@ STR_BROWSER_USER_AGENT = (
     "Chrome/120.0 Safari/537.36"
 )
 _TIMEOUT_SECONDS = 30
+_BYTES_NO_RESULT = "Não existe resposta".encode("latin-1")
 
 
 @type_checker
@@ -29,6 +30,7 @@ def download_primed(
     path_dest: Path,
     str_prime_url: str,
     dict_prime_form: dict[str, str],
+    bytes_if_empty: bytes,
     int_timeout_s: int = _TIMEOUT_SECONDS,
 ) -> Path:
     """POST the priming form, then fetch ``str_url`` with the cookie it set.
@@ -43,6 +45,9 @@ def download_primed(
         The ``_r.asp`` page the form is POSTed to.
     dict_prime_form : dict[str, str]
         The form fields (dates as ``dd/mm/aaaa``).
+    bytes_if_empty : bytes
+        What to write when the priming page says the query has no results: the export itself
+        answers HTTP 500 then, so it is not fetched.
     int_timeout_s : int, optional
         Socket timeout per request, by default 30.
 
@@ -61,9 +66,13 @@ def download_primed(
     cls_prime = request.Request(  # noqa: S310 -- constant https URL
         str_prime_url, data=parse.urlencode(dict_prime_form).encode(), method="POST"
     )
-    cls_opener.open(cls_prime, timeout=int_timeout_s).close()
-    with cls_opener.open(str_url, timeout=int_timeout_s) as cls_response:  # noqa: S310
-        bytes_body = cls_response.read()
+    with cls_opener.open(cls_prime, timeout=int_timeout_s) as cls_primed:
+        bool_empty = _BYTES_NO_RESULT in cls_primed.read()
+    if bool_empty:
+        bytes_body = bytes_if_empty
+    else:
+        with cls_opener.open(str_url, timeout=int_timeout_s) as cls_response:  # noqa: S310
+            bytes_body = cls_response.read()
     path_dest.parent.mkdir(parents=True, exist_ok=True)
     path_dest.write_bytes(bytes_body)
     return path_dest

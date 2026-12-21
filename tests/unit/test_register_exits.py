@@ -218,11 +218,14 @@ class _PrimedHandler(BaseHTTPRequestHandler):
     """Local stand-in for the SND: the export answers 500 until the priming POST set a cookie."""
 
     def do_POST(self) -> None:  # noqa: N802
-        """Accept the priming form and hand out the session cookie."""
+        """Hand out the session cookie; say "no results" when the form asks for 2099."""
+        bytes_form = self.rfile.read(int(self.headers["Content-Length"]))
+        bytes_page = "Não existe resposta".encode("latin-1") if b"2099" in bytes_form else b"ok"
         self.send_response(200)
         self.send_header("Set-Cookie", "ASPSESSIONID=abc; path=/")
-        self.send_header("Content-Length", "0")
+        self.send_header("Content-Length", str(len(bytes_page)))
         self.end_headers()
+        self.wfile.write(bytes_page)
 
     def do_GET(self) -> None:  # noqa: N802
         """Serve the export only to a request carrying the cookie."""
@@ -261,6 +264,7 @@ def test_download_primed_reuses_the_session_cookie(*, tmp_path: Path, str_local_
         path_dest=tmp_path / "out.txt",
         str_prime_url=f"{str_local_base}/r",
         dict_prime_form={"dt_ini": "01/01/2000"},
+        bytes_if_empty=b"unused",
     )
     assert path_out.read_bytes() == PATH_EARLY.read_bytes()
 
@@ -278,3 +282,18 @@ def test_read_early_maturities_defaults_to_the_primed_download(
     assert len(df_early) == len(
         _data_rows(path_fixture=PATH_EARLY, str_first_label=STR_LABEL_EARLY)
     )
+
+
+@pytest.mark.allow_network
+def test_download_primed_writes_the_empty_export_when_the_query_has_no_results(
+    *, tmp_path: Path, str_local_base: str
+) -> None:
+    """The source answers 500 on an empty query; the seam writes the header-only export."""
+    path_out = download_primed(
+        str_url=f"{str_local_base}/e",
+        path_dest=tmp_path / "out.txt",
+        str_prime_url=f"{str_local_base}/r",
+        dict_prime_form={"dt_ini": "01/01/2099"},
+        bytes_if_empty=b"header-only",
+    )
+    assert path_out.read_bytes() == b"header-only"
