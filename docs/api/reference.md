@@ -59,6 +59,16 @@ df_privadas = read_characteristics(bool_private=True)
 df_todas = pd.concat([df_publicas, df_privadas], ignore_index=True)
 ```
 
+A fonte não marca a população no arquivo: as duas exportações têm o mesmo preâmbulo e as
+mesmas colunas. Se o SND deixar de respeitar `tip_deb=privadas` e devolver as públicas, o
+leitor não tem como perceber. Ao juntar as duas leituras, confira que nenhum código se repete:
+
+```python
+set_repetidos = set(df_publicas["CODIGO_DO_ATIVO"]) & set(df_privadas["CODIGO_DO_ATIVO"])
+if set_repetidos:
+    raise ValueError(f"as duas populações compartilham códigos: {sorted(set_repetidos)[:5]}")
+```
+
 **Aviso da fonte.** A própria exportação abre com a linha "PARA CONSULTAR CARACTERISTICAS E
 DOCUMENTOS DE DEBENTURES, ACESSE DATA.ANBIMA.COM.BR. EM CASO DE DUVIDAS, ENTRE EM CONTATO VIA
 FALE CONOSCO.". Mesmo assim, o cadastro do SND ainda é servido por essa exportação: em

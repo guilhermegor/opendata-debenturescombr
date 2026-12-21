@@ -12,3 +12,7 @@ debentures.com.br characteristics export (`caracteristicas_e.asp?tip_deb=privada
 - [x] Stamp the exact URL used in the `url` column
 - [x] Real private fixture, trimmed to whole lines; header checked against the contract
 - [x] Document which call returns which population (`docs/api/reference.md`, `README.md`)
+- [x] Document that the export carries no population marker, and how a caller checks the
+      join (measured: same preamble, no column separates the populations, 0 shared tickers)
+
+Completed — kept as a record.

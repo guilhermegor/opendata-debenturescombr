@@ -77,9 +77,19 @@ import pandas as pd
 
 from opendata_debenturescombr import read_characteristics
 
-df_todas = pd.concat(
-    [read_characteristics(), read_characteristics(bool_private=True)], ignore_index=True
-)
+df_publicas = read_characteristics()
+df_privadas = read_characteristics(bool_private=True)
+df_todas = pd.concat([df_publicas, df_privadas], ignore_index=True)
+```
+
+A fonte não marca a população no arquivo: as duas exportações têm o mesmo preâmbulo e as
+mesmas colunas. Se o SND deixar de respeitar `tip_deb=privadas` e devolver as públicas, o
+leitor não tem como perceber. Ao juntar as duas leituras, confira que nenhum código se repete:
+
+```python
+set_repetidos = set(df_publicas["CODIGO_DO_ATIVO"]) & set(df_privadas["CODIGO_DO_ATIVO"])
+if set_repetidos:
+    raise ValueError(f"as duas populações compartilham códigos: {sorted(set_repetidos)[:5]}")
 ```
 
 A exportação abre com o aviso "PARA CONSULTAR CARACTERISTICAS E DOCUMENTOS DE DEBENTURES,
