@@ -220,6 +220,14 @@ def test_read_characteristics_private_reads_the_private_rows(df_private: pd.Data
     assert df_private["CODIGO_DO_ATIVO"].tolist() == _fixture_codes(PATH_FIXTURE_PRIVATE)
 
 
+def test_read_characteristics_private_reads_the_real_negative_quantity(
+    df_private: pd.DataFrame,
+) -> None:
+    """The real private row ``000000-75000`` is the quantity ``-75000``."""
+    df_row = df_private[df_private["CODIGO_DO_ATIVO"] == "VCCS21"]
+    assert df_row["QUANTIDADE_EM_MERCADO"].tolist() == [-75000]
+
+
 def test_read_characteristics_private_stamps_the_private_url(df_private: pd.DataFrame) -> None:
     """The ``url`` column carries the exact ``tip_deb=privadas`` URL that was fetched."""
     assert set(df_private["url"]) == {URL_CHARACTERISTICS_PRIVATE}
