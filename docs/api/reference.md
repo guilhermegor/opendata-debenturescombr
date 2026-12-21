@@ -287,6 +287,41 @@ As URLs das exportações lidas pelos leitores acima, gravadas na coluna `url` d
 
 ---
 
+## Módulo: `primary_placement`
+
+Lê as três exportações do mercado primário do SND (<https://www.debentures.com.br>). Cada uma
+usa o cache diário em `$XDG_CACHE_HOME/opendata-debenturescombr`, descarta o preâmbulo de texto
+livre e devolve as colunas com os rótulos da fonte em UPPER_SNAKE, seguidas das colunas de
+proveniência `url` e `updated_at`.
+
+### `read_placement_commission(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Acompanhamento por colocação/comissão: uma linha por ativo. `DATA_DE_REGISTRO_CVM` como `date`;
+percentuais (`PERCENT_...`) e volumes como `Decimal`.
+
+### `read_placement_destination(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Destino de colocação por classe de investidor. O cabeçalho de duas linhas da fonte é unido: o
+rótulo da classe e o rótulo da coluna dão o nome. Datas como `date`, valor nominal e preço de
+subscrição como `Decimal`, quantidades como `Int64`.
+
+### `read_distribution_programs(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Programas de distribuição: `PROGRAMA_DISTRIBUICAO`, `EMISSOR`, `COORDENADOR` e `VOLUME_TOTAL`
+como `Decimal`.
+
+```python
+from opendata_debenturescombr import read_placement_commission
+
+df_colocacao = read_placement_commission()
+```
+
+### `URL_PLACEMENT_COMMISSION`, `URL_PLACEMENT_DESTINATION`, `URL_DISTRIBUTION_PROGRAMS`
+
+As URLs das exportações lidas pelos três leitores, gravadas na coluna `url` de cada linha.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
+import hashlib
 from pathlib import Path
+import tempfile
 
 import pandas as pd
 
@@ -33,7 +35,6 @@ from opendata_debenturescombr._internal.utils.primary_placement_frame import (
     normalise_programs,
 )
 from opendata_debenturescombr._internal.utils.provenance import (
-    hash_artifact,
     resolve_package_version,
     stamp_provenance,
 )
@@ -79,23 +80,24 @@ def _read_export(  # noqa: PLR0913 -- the shared read path; each argument is one
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    path_body = path_export.with_suffix(".body.csv")
-    path_body.write_bytes(
-        fn_body(strip_preamble(path_export.read_bytes(), str_first_label=str_first_label))
-    )
-    df_raw = read_table(
-        path_body,
-        str_sheet="",
-        dict_dtypes=dict.fromkeys(cls_contract.tuple_required, "str"),
-        cls_contract=cls_contract,
-        str_csv_sep="\t",
-        str_encoding=STR_SND_ENCODING,
-    )
+    bytes_export = path_export.read_bytes()
+    bytes_body = fn_body(strip_preamble(bytes_export, str_first_label=str_first_label))
+    with tempfile.TemporaryDirectory() as str_tmp:
+        path_body = Path(str_tmp) / "body.csv"
+        path_body.write_bytes(bytes_body)
+        df_raw = read_table(
+            path_body,
+            str_sheet="",
+            dict_dtypes=dict.fromkeys(cls_contract.tuple_required, "str"),
+            cls_contract=cls_contract,
+            str_csv_sep="\t",
+            str_encoding=STR_SND_ENCODING,
+        )
     return stamp_provenance(
         fn_normalise(df_raw),
         str_url=str_url,
         cls_contract=cls_contract,
-        str_content_hash=hash_artifact(path_export),
+        str_content_hash=hashlib.sha256(bytes_export).hexdigest(),
         str_package_version=resolve_package_version("opendata-debenturescombr"),
     )
 
