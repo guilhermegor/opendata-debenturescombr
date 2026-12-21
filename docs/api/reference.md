@@ -33,7 +33,10 @@ Baixa a exportação do dia (com cache diário em `$XDG_CACHE_HOME/opendata-debe
 descarta o preâmbulo de texto livre, valida as 85 colunas da fonte e devolve uma linha por
 debênture. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`CODIGO_DO_ATIVO`, `EMPRESA`,
 `ISIN`, `DATA_DE_VENCIMENTO`, ...): datas como `date`, contagens como `Int64`, taxas e valores
-nominais como `Decimal`, seguidas das colunas de proveniência `url` e `updated_at`.
+nominais como `Decimal`, seguidas das colunas de proveniência `url`, `updated_at`,
+`source_key`, `package_version`, `ingestion_run_id` e `content_hash`. O separador decimal
+segue a fonte em cada coluna: vírgula na maioria, ponto em
+`PERCENTUAL_MULTIPLICADOR_RENTABILIDADE` e `AMORTIZACAO_TAXA`; outro formato gera erro.
 
 ```python
 from opendata_debenturescombr import read_characteristics

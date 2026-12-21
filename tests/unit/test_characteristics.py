@@ -12,6 +12,7 @@ import pytest
 from opendata_debenturescombr._internal.config.contracts import CONTRACT_CHARACTERISTICS
 from opendata_debenturescombr._internal.utils.characteristics_frame import (
     _to_decimal,
+    _to_dot_decimal,
     _to_integer,
 )
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
@@ -42,6 +43,29 @@ def _fake_download(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> 
         ``path_dest``, now holding the fixture.
     """
     shutil.copy(PATH_FIXTURE, path_dest)
+    return path_dest
+
+
+def _serve_text(str_url: str, *, path_dest: Path, int_timeout_s: int = 0, str_text: str) -> Path:
+    """Stand in for the download seam, writing ``str_text`` as the export.
+
+    Parameters
+    ----------
+    str_url : str
+        Ignored; the seam's URL argument.
+    path_dest : pathlib.Path
+        Where the export is written.
+    int_timeout_s : int
+        Ignored; the seam's timeout argument.
+    str_text : str
+        The export text, encoded as the source encodes it.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``.
+    """
+    path_dest.write_bytes(str_text.encode(STR_SND_ENCODING))
     return path_dest
 
 
@@ -120,8 +144,8 @@ def test_read_characteristics_parses_the_decimal_comma(df_register: pd.DataFrame
 def test_read_characteristics_turns_the_dash_placeholder_into_missing(
     df_register: pd.DataFrame,
 ) -> None:
-    """The source writes ``-`` for "not applicable"; it is missing, not text."""
-    assert df_register["IPO"].isna().all()
+    """The source writes ``-`` for "not applicable"; no cell keeps it as text."""
+    assert not df_register.astype("string").eq("-").any().any()
 
 
 def test_read_characteristics_stamps_the_source_url(df_register: pd.DataFrame) -> None:
@@ -131,35 +155,12 @@ def test_read_characteristics_stamps_the_source_url(df_register: pd.DataFrame) -
 
 def test_read_characteristics_keeps_the_day_count_basis_as_text(df_register: pd.DataFrame) -> None:
     """``Juros Criterio Novo - Prazo`` is a basis ("252", "UTI", "COM"), not a count."""
-    assert df_register["JUROS_CRITERIO_NOVO_PRAZO"].iloc[-1] == "UTI"
+    assert "UTI" in set(df_register["JUROS_CRITERIO_NOVO_PRAZO"].dropna())
 
 
 def test_to_integer_reads_a_negative_padded_before_its_sign() -> None:
     """The private register carries ``000000-75000`` in a quantity column."""
     assert _to_integer(pd.Series(["000000-75000"], dtype="string")).tolist() == [-75000]
-
-
-def _serve_text(str_url: str, *, path_dest: Path, int_timeout_s: int = 0, str_text: str) -> Path:
-    """Stand in for the download seam, writing ``str_text`` as the export.
-
-    Parameters
-    ----------
-    str_url : str
-        Ignored; the seam's URL argument.
-    path_dest : pathlib.Path
-        Where the export is written.
-    int_timeout_s : int
-        Ignored; the seam's timeout argument.
-    str_text : str
-        The export text, encoded as the source encodes it.
-
-    Returns
-    -------
-    pathlib.Path
-        ``path_dest``.
-    """
-    path_dest.write_bytes(str_text.encode(STR_SND_ENCODING))
-    return path_dest
 
 
 def test_read_characteristics_rejects_a_dropped_currency_column(tmp_path: Path) -> None:
@@ -212,3 +213,57 @@ def test_to_decimal_rejects_a_malformed_cell_as_value_error() -> None:
     """``3,5%`` raises ``ValueError`` (not ``InvalidOperation``), as documented."""
     with pytest.raises(ValueError, match="malformed decimal"):
         _to_decimal(pd.Series(["3,5%"], dtype="string"))
+
+
+def _last_cell(str_label: str) -> str:
+    """Return the fixture's last data line's raw cell under ``str_label``."""
+    list_lines = PATH_FIXTURE.read_bytes().decode(STR_SND_ENCODING).splitlines()
+    str_header = next(
+        str_line for str_line in list_lines if str_line.startswith("Codigo do Ativo")
+    )
+    list_header = [str_col.strip() for str_col in str_header.split("\t")]
+    return list_lines[-1].split("\t")[list_header.index(str_label)].strip()
+
+
+@pytest.mark.parametrize(
+    ("str_column", "str_label"),
+    [
+        ("PERCENTUAL_MULTIPLICADOR_RENTABILIDADE", "Percentual Multiplicador/Rentabilidade"),
+        ("AMORTIZACAO_TAXA", "Amortizacao - Taxa"),
+    ],
+)
+def test_read_characteristics_reads_the_decimal_point_columns(
+    df_register: pd.DataFrame, *, str_column: str, str_label: str
+) -> None:
+    """These two columns write ``100.5``, not ``100,5``: the point is the decimal mark."""
+    assert df_register[str_column].iloc[-1] == Decimal(_last_cell(str_label))
+
+
+@pytest.mark.parametrize("str_cell", ["3.5", "0.035", "12.34,56", "1,2,3"])
+def test_to_decimal_rejects_a_shape_that_is_not_decimal_comma(str_cell: str) -> None:
+    """A point that is not a thousands group is refused, never dropped (``3.5`` -> 35)."""
+    with pytest.raises(ValueError, match="decimal-comma"):
+        _to_decimal(pd.Series([str_cell], dtype="string"))
+
+
+def test_to_decimal_keeps_a_thousands_grouped_value() -> None:
+    """``1.234,56`` stays valid."""
+    assert _to_decimal(pd.Series(["1.234,56"], dtype="string")).tolist() == [Decimal("1234.56")]
+
+
+def test_to_dot_decimal_rejects_a_comma() -> None:
+    """A decimal-point column that starts writing commas is a layout change."""
+    with pytest.raises(ValueError, match="decimal-point"):
+        _to_dot_decimal(pd.Series(["100,5"], dtype="string"))
+
+
+def test_read_characteristics_rejects_labels_that_collide(tmp_path: Path) -> None:
+    """An added ``SERIE`` beside ``Serie`` would give two columns one name."""
+    str_text = PATH_FIXTURE.read_bytes().decode(STR_SND_ENCODING)
+    str_bad = str_text.replace("\tSerie\t", "\tSerie\tSERIE\t", 1)
+    with pytest.raises(ValueError, match="collide"):
+        read_characteristics(
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_serve_text, str_text=str_bad),
+        )

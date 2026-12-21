@@ -10,6 +10,7 @@ data.anbima.com.br; the register itself is still served in full.
 
 from __future__ import annotations
 
+import csv
 from datetime import date
 import hashlib
 from pathlib import Path
@@ -62,7 +63,8 @@ def _check_repeated_header(bytes_body: bytes) -> None:
     """Raise when the repeated ``Unidade Monetaria`` columns lost count or pairing.
 
     pandas renames the repeats before the contract sees them, so a dropped currency column
-    would otherwise leave the survivor named after the wrong nominal value.
+    would otherwise leave the survivor named after the wrong nominal value. The header is split
+    with the same quoting rules pandas reads it with, so a quoted label cannot hide from it.
 
     Parameters
     ----------
@@ -75,9 +77,9 @@ def _check_repeated_header(bytes_body: bytes) -> None:
         When a currency column no longer sits right before the nominal value it
         qualifies in the pinned contract (dropped, moved or swapped).
     """
+    str_header = bytes_body.decode(STR_SND_ENCODING).splitlines()[0]
     list_labels = [
-        str_label.strip()
-        for str_label in bytes_body.decode(STR_SND_ENCODING).splitlines()[0].split("\t")
+        str_label.strip() for str_label in next(csv.reader([str_header], delimiter="\t"))
     ]
     tuple_found = _currency_pairs(tuple(list_labels))
     if tuple_found != _currency_pairs(CONTRACT_CHARACTERISTICS.tuple_required):

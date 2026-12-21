@@ -10,7 +10,8 @@ The header repeats ``Unidade Monetaria``; pandas reads the second one as
 from __future__ import annotations
 
 from collections.abc import Callable
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
+import re
 
 import pandas as pd
 
@@ -59,13 +60,14 @@ TUPLE_INTEGER_COLS = (
 TUPLE_DECIMAL_COLS = (
     "VALOR_NOMINAL_NA_EMISSAO",
     "VALOR_NOMINAL_ATUAL",
-    "PERCENTUAL_MULTIPLICADOR_RENTABILIDADE",
     "LIMITE_DA_TJLP",
-    "AMORTIZACAO_TAXA",
     "JUROS_CRITERIO_NOVO_TAXA",
     "PREMIO_CRITERIO_NOVO_TAXA",
     "PARTICIPACAO_TAXA",
 )
+TUPLE_DOT_DECIMAL_COLS = ("PERCENTUAL_MULTIPLICADOR_RENTABILIDADE", "AMORTIZACAO_TAXA")
+_RE_COMMA_DECIMAL = re.compile(r"-?([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d+)?")
+_RE_DOT_DECIMAL = re.compile(r"-?\d+(\.\d+)?")
 
 
 @type_checker
@@ -110,11 +112,22 @@ def _to_integer(ser_text: pd.Series) -> pd.Series:
 
 @type_checker
 def _decimal_or_raise(str_value: str) -> Decimal:
-    """Parse one decimal-comma cell, turning ``InvalidOperation`` into ``ValueError``."""
-    try:
-        return Decimal(str_value.replace(".", "").replace(",", "."))
-    except InvalidOperation as err:
-        raise ValueError(f"malformed decimal cell: {str_value!r}") from err
+    """Parse one decimal-comma cell (``3,5``, ``1.234,56``); any other shape raises.
+
+    The shape is checked before the grouping dots are dropped, so ``3.5`` or ``0.035`` is
+    refused instead of becoming ``35``.
+    """
+    if not _RE_COMMA_DECIMAL.fullmatch(str_value):
+        raise ValueError(f"malformed decimal-comma cell: {str_value!r}")
+    return Decimal(str_value.replace(".", "").replace(",", "."))
+
+
+@type_checker
+def _dot_decimal_or_raise(str_value: str) -> Decimal:
+    """Parse one decimal-point cell (``100.5``); any other shape raises."""
+    if not _RE_DOT_DECIMAL.fullmatch(str_value):
+        raise ValueError(f"malformed decimal-point cell: {str_value!r}")
+    return Decimal(str_value)
 
 
 @type_checker
@@ -123,10 +136,17 @@ def _to_decimal(ser_text: pd.Series) -> pd.Series:
     return ser_text.map(_decimal_or_raise, na_action="ignore").astype("object")
 
 
+@type_checker
+def _to_dot_decimal(ser_text: pd.Series) -> pd.Series:
+    """Parse decimal-point text (``100.5``) to ``Decimal``; missing becomes ``None``."""
+    return ser_text.map(_dot_decimal_or_raise, na_action="ignore").astype("object")
+
+
 _DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
     **dict.fromkeys(TUPLE_DATE_COLS, _to_date),
     **dict.fromkeys(TUPLE_INTEGER_COLS, _to_integer),
     **dict.fromkeys(TUPLE_DECIMAL_COLS, _to_decimal),
+    **dict.fromkeys(TUPLE_DOT_DECIMAL_COLS, _to_dot_decimal),
 }
 
 
@@ -150,8 +170,18 @@ def normalise_characteristics(df_raw: pd.DataFrame) -> pd.DataFrame:
     ValueError
         When a date, count or rate cell holds text of another shape (the layout changed).
     """
-    df_text = df_raw.rename(columns=column_name).apply(_clean_text)
+    df_named = df_raw.rename(columns=column_name)
+    _check_unique_names(df_named.columns)
+    df_text = df_named.apply(_clean_text)
     return df_text.apply(lambda ser_col: _DICT_PARSERS.get(str(ser_col.name), _identity)(ser_col))
+
+
+@type_checker
+def _check_unique_names(idx_columns: pd.Index) -> None:
+    """Raise when two source labels normalise to one name (``Empresa`` and ``EMPRESA``)."""
+    list_repeated = sorted({str(c) for c in idx_columns[idx_columns.duplicated()]})
+    if list_repeated:
+        raise ValueError(f"SND labels collide after normalisation: {list_repeated}")
 
 
 @type_checker
