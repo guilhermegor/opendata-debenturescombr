@@ -157,6 +157,31 @@ O modelo da URL da exportação lida por `read_historical_prices`, com os marcad
 
 ---
 
+## Módulo: `event_unit_prices`
+
+Lê os preços unitários (PU) dos eventos financeiros do SND (exportação "PU de Eventos" de
+<https://www.debentures.com.br>).
+
+### `read_event_unit_prices(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Baixa a exportação do dia (com cache diário em `$XDG_CACHE_HOME/opendata-debenturescombr`),
+descarta o preâmbulo de texto livre, valida as 6 colunas da fonte e devolve uma linha por
+evento e ativo. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`DATA`, `ATIVO`,
+`TIPO_DE_EVENTO`, `PU_DE_EVENTO`, `SITUACAO`, `LIQUIDACAO`): `DATA` como `date`, `PU_DE_EVENTO`
+como `Decimal`, seguidas das colunas de proveniência `url` e `updated_at`.
+
+```python
+from opendata_debenturescombr import read_event_unit_prices
+
+df_eventos = read_event_unit_prices()
+```
+
+### `URL_EVENT_UNIT_PRICES`
+
+A URL da exportação lida por `read_event_unit_prices`, gravada na coluna `url` de cada linha.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:
