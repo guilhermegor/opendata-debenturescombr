@@ -84,7 +84,7 @@ df_todas = pd.concat(
 
 A exportação abre com o aviso "PARA CONSULTAR CARACTERISTICAS E DOCUMENTOS DE DEBENTURES,
 ACESSE DATA.ANBIMA.COM.BR. EM CASO DE DUVIDAS, ENTRE EM CONTATO VIA FALE CONOSCO.", mas o
-cadastro do SND ainda é servido por ela: em 21/12/2026, 10.160 linhas públicas e 953 privadas.
+cadastro do SND ainda é servido por ela, conferido em 21/12/2026 nas duas populações.
 Está previsto que, se a fonte for descontinuada, o leitor continue no pacote, com um aviso na
 documentação e um alerta em tempo de execução; hoje nada disso é emitido.
 
