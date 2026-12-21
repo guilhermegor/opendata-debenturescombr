@@ -41,7 +41,7 @@ def download_primed(
         Destination file; its parent is created if missing.
     str_prime_url : str
         The ``_r.asp`` page the form is POSTed to.
-    dict_prime_form : dict of str to str
+    dict_prime_form : dict[str, str]
         The form fields (dates as ``dd/mm/aaaa``).
     int_timeout_s : int, optional
         Socket timeout per request, by default 30.
