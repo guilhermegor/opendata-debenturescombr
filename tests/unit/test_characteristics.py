@@ -16,22 +16,30 @@ from opendata_debenturescombr._internal.utils.characteristics_frame import (
     _to_integer,
 )
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
-from opendata_debenturescombr.characteristics import URL_CHARACTERISTICS, read_characteristics
-
-
-PATH_FIXTURE = (
-    Path(__file__).parent.parent / "fixtures" / "characteristics" / "caracteristicas_e.txt"
+from opendata_debenturescombr.characteristics import (
+    URL_CHARACTERISTICS,
+    URL_CHARACTERISTICS_PRIVATE,
+    read_characteristics,
 )
+
+
+PATH_FIXTURES = Path(__file__).parent.parent / "fixtures" / "characteristics"
+PATH_FIXTURE = PATH_FIXTURES / "caracteristicas_e.txt"
+PATH_FIXTURE_PRIVATE = PATH_FIXTURES / "caracteristicas_e_privadas.txt"
+DICT_FIXTURES = {
+    URL_CHARACTERISTICS: PATH_FIXTURE,
+    URL_CHARACTERISTICS_PRIVATE: PATH_FIXTURE_PRIVATE,
+}
 DT_DAY = date(2026, 12, 21)
 
 
 def _fake_download(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
-    """Stand in for the HTTP seam by copying the trimmed real export.
+    """Stand in for the HTTP seam by copying the trimmed real export of that URL.
 
     Parameters
     ----------
     str_url : str
-        Ignored; the fixture is served whatever the URL.
+        The URL asked for; an URL outside the two known ones raises ``KeyError``.
     path_dest : pathlib.Path
         Where the cache layer wants the bytes.
     int_timeout_s : int
@@ -40,9 +48,9 @@ def _fake_download(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> 
     Returns
     -------
     pathlib.Path
-        ``path_dest``, now holding the fixture.
+        ``path_dest``, now holding the fixture of that URL.
     """
-    shutil.copy(PATH_FIXTURE, path_dest)
+    shutil.copy(DICT_FIXTURES[str_url], path_dest)
     return path_dest
 
 
@@ -69,6 +77,26 @@ def _serve_text(str_url: str, *, path_dest: Path, int_timeout_s: int = 0, str_te
     return path_dest
 
 
+def _fixture_codes(path_fixture: Path) -> list[str]:
+    """Return the ticker of every data line of a fixture, read from its bytes.
+
+    Parameters
+    ----------
+    path_fixture : pathlib.Path
+        A trimmed real export.
+
+    Returns
+    -------
+    list[str]
+        The first column of each line after the header, in source order.
+    """
+    bytes_body = strip_preamble(path_fixture.read_bytes(), str_first_label="Codigo do Ativo")
+    return [
+        str_line.split("\t")[0].strip()
+        for str_line in bytes_body.decode(STR_SND_ENCODING).splitlines()[1:]
+    ]
+
+
 @pytest.fixture
 def df_register(tmp_path: Path) -> pd.DataFrame:
     """Read the fixture through the public function.
@@ -88,9 +116,33 @@ def df_register(tmp_path: Path) -> pd.DataFrame:
     )
 
 
-def test_contract_matches_the_source_header() -> None:
-    """The pinned contract equals the header the real export carries (not hand-typed)."""
-    bytes_body = strip_preamble(PATH_FIXTURE.read_bytes(), str_first_label="Codigo do Ativo")
+@pytest.fixture
+def df_private(tmp_path: Path) -> pd.DataFrame:
+    """Read the private fixture after the public one, sharing one cache directory.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Per-test cache directory, shared by both reads so a common cache key would show.
+
+    Returns
+    -------
+    pd.DataFrame
+        The parsed private register.
+    """
+    read_characteristics(dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_fake_download)
+    return read_characteristics(
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        bool_private=True,
+        fn_download=_fake_download,
+    )
+
+
+@pytest.mark.parametrize("path_fixture", [PATH_FIXTURE, PATH_FIXTURE_PRIVATE])
+def test_contract_matches_the_source_header(path_fixture: Path) -> None:
+    """The pinned contract equals the header both real exports carry (not hand-typed)."""
+    bytes_body = strip_preamble(path_fixture.read_bytes(), str_first_label="Codigo do Ativo")
     str_header = bytes_body.decode(STR_SND_ENCODING).splitlines()[0]
     assert tuple(str_col.strip() for str_col in str_header.split("\t")) == (
         CONTRACT_CHARACTERISTICS.tuple_required
@@ -161,6 +213,21 @@ def test_read_characteristics_keeps_the_day_count_basis_as_text(df_register: pd.
 def test_to_integer_reads_a_negative_padded_before_its_sign() -> None:
     """The private register carries ``000000-75000`` in a quantity column."""
     assert _to_integer(pd.Series(["000000-75000"], dtype="string")).tolist() == [-75000]
+
+
+def test_read_characteristics_private_reads_the_private_rows(df_private: pd.DataFrame) -> None:
+    """``bool_private=True`` returns the private export, not the cached public one."""
+    assert df_private["CODIGO_DO_ATIVO"].tolist() == _fixture_codes(PATH_FIXTURE_PRIVATE)
+
+
+def test_read_characteristics_private_stamps_the_private_url(df_private: pd.DataFrame) -> None:
+    """The ``url`` column carries the exact ``tip_deb=privadas`` URL that was fetched."""
+    assert set(df_private["url"]) == {URL_CHARACTERISTICS_PRIVATE}
+
+
+def test_read_characteristics_populations_share_no_ticker() -> None:
+    """A debenture is public or private, never both, so the two reads concatenate."""
+    assert not set(_fixture_codes(PATH_FIXTURE)) & set(_fixture_codes(PATH_FIXTURE_PRIVATE))
 
 
 def test_read_characteristics_rejects_a_dropped_currency_column(tmp_path: Path) -> None:

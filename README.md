@@ -69,6 +69,19 @@ no lugar, rode o `init` por `bash bin/poe_exec.sh init`, para que o bundle de CA
 Rode o projeto pelos pontos de entrada em `src/`; troque este parágrafo pelos comandos que as
 pessoas usuárias executam primeiro.
 
+O cadastro de debêntures do SND tem duas populações, e `read_characteristics` lê uma por chamada:
+sem argumento, as públicas; com `bool_private=True`, as privadas. Nenhum código aparece nas duas.
+
+```python
+import pandas as pd
+
+from opendata_debenturescombr import read_characteristics
+
+df_todas = pd.concat(
+    [read_characteristics(), read_characteristics(bool_private=True)], ignore_index=True
+)
+```
+
 <!-- slug: project-structure -->
 ## Estrutura do projeto
 

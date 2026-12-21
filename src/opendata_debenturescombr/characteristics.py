@@ -4,6 +4,9 @@ The *Sistema Nacional de Debêntures* publishes its whole register (``caracteris
 as one tab-separated latin-1 export, regenerated on every request; the data changes at most
 daily, so the reader caches one download per reference day.
 
+The export serves the public debentures with no parameter and the private ones with
+``tip_deb=privadas``; both share one header, hence one contract.
+
 Since late 2026 the export opens with a notice pointing characteristics queries to
 data.anbima.com.br; the register itself is still served in full.
 """
@@ -43,6 +46,12 @@ URL_CHARACTERISTICS = (
     "https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/"
     "caracteristicas_e.asp"
 )
+URL_CHARACTERISTICS_PRIVATE = f"{URL_CHARACTERISTICS}?tip_deb=privadas"
+
+_DICT_SOURCES = {
+    False: (URL_CHARACTERISTICS, "snd-characteristics"),
+    True: (URL_CHARACTERISTICS_PRIVATE, "snd-characteristics-private"),
+}
 
 
 _STR_CURRENCY_LABEL = "Unidade Monetaria"
@@ -92,6 +101,7 @@ def read_characteristics(
     dt_reference: date | None = None,
     path_cache_dir: Path | None = None,
     bool_use_cache: bool = True,
+    bool_private: bool = False,
     fn_download: DownloadFn = download_file,
 ) -> pd.DataFrame:
     """Read the SND debenture register (the per-issue characteristics export).
@@ -106,6 +116,10 @@ def read_characteristics(
         Directory for the daily cache; defaults to ``$XDG_CACHE_HOME/opendata-debenturescombr``.
     bool_use_cache : bool, optional
         ``False`` re-downloads even when the day's file is cached, by default ``True``.
+    bool_private : bool, optional
+        ``False`` reads the public register (the export with no parameter), ``True`` the
+        private one (``tip_deb=privadas``); the two never share a ticker, so a consumer
+        wanting every debenture concatenates both calls. By default ``False``.
     fn_download : DownloadFn, optional
         The download seam, injected so tests never touch the network.
 
@@ -122,10 +136,11 @@ def read_characteristics(
     ValueError
         When the export has no header row or a typed column holds text of another shape.
     """
+    str_url, str_key = _DICT_SOURCES[bool_private]
     path_export = download_daily(
-        URL_CHARACTERISTICS,
+        str_url,
         path_cache_dir=resolve_cache_dir(path_cache_dir),
-        str_key="snd-characteristics",
+        str_key=str_key,
         dt_reference=dt_reference or date.today(),
         str_suffix=".txt",
         bool_use_cache=bool_use_cache,
@@ -147,7 +162,7 @@ def read_characteristics(
         )
     return stamp_provenance(
         normalise_characteristics(df_raw),
-        str_url=URL_CHARACTERISTICS,
+        str_url=str_url,
         cls_contract=CONTRACT_CHARACTERISTICS,
         str_content_hash=hashlib.sha256(bytes_export).hexdigest(),
         str_package_version=resolve_package_version("opendata-debenturescombr"),
