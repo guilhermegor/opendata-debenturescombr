@@ -47,6 +47,7 @@ URL_CHARACTERISTICS = (
 _STR_CURRENCY_LABEL = "Unidade Monetaria"
 
 
+@type_checker
 def _currency_pairs(tuple_labels: tuple[str, ...]) -> tuple[str, ...]:
     """Return the label right after each ``Unidade Monetaria`` (the value it qualifies)."""
     return tuple(
