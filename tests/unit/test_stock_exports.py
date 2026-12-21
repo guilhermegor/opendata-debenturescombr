@@ -4,12 +4,14 @@ from datetime import date
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
+import re
 import shutil
+from unittest.mock import Mock
 
 import pandas as pd
 import pytest
 
-from opendata_debenturescombr._internal.utils.http_downloader import DownloadFn
+from opendata_debenturescombr._internal.utils.http_downloader import DownloadFn, download_file
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING
 from opendata_debenturescombr.stock_exports import read_stock_by_asset, read_stock_by_period
 
@@ -141,4 +143,17 @@ def test_read_stock_by_asset_rejects_a_changed_header(tmp_path: Path) -> None:
             dt_reference=DT_END,
             path_cache_dir=tmp_path / "cache",
             fn_download=_serve(path_bad),
+        )
+
+
+def test_read_stock_by_asset_rejects_a_path_like_code_before_any_download(tmp_path: Path) -> None:
+    """``../../x`` would escape the cache directory through the cache key."""
+    mock_download = Mock(spec=download_file)
+    with pytest.raises(ValueError, match=re.escape("../../x")):
+        read_stock_by_asset(
+            "../../x",
+            dt_start=DT_START,
+            dt_end=DT_END,
+            path_cache_dir=tmp_path,
+            fn_download=mock_download,
         )

@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date
 import hashlib
 from pathlib import Path
+import re
 
 import pandas as pd
 
@@ -37,6 +38,7 @@ from opendata_debenturescombr._internal.utils.typing import type_checker
 
 _URL_BASE = "https://www.debentures.com.br/exploreosnd/consultaadados/estoque/"
 _FMT_DATE = "%d/%m/%Y"
+_RE_ASSET_CODE: re.Pattern[str] = re.compile(r"[A-Za-z0-9]+")
 
 
 @type_checker
@@ -167,8 +169,11 @@ def read_stock_by_asset(
     Raises
     ------
     ValueError
-        When the export is empty (unknown asset), the header changed or a cell is malformed.
+        When ``str_asset`` is not a plain alphanumeric SND code, the export is empty (unknown
+        asset), the header changed or a cell is malformed.
     """
+    if not _RE_ASSET_CODE.fullmatch(str_asset):
+        raise ValueError(f"not a plain SND asset code: {str_asset!r}")
     str_url = (
         f"{_URL_BASE}estoqueporativo_e.asp?dt_ini={dt_start:{_FMT_DATE}}"
         f"&dt_fim={dt_end:{_FMT_DATE}}&ativo={str_asset}&moeda=1&Op_exc=False&cab="
