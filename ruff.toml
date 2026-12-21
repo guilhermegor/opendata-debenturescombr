@@ -129,6 +129,3 @@ combine-as-imports = true
 split-on-trailing-comma = true
 force-sort-within-sections = true
 lines-after-imports = 2
-
-[lint.extend-per-file-ignores]
-"src/*/_internal/utils/xml_reader.py" = ["N813"]

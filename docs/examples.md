@@ -14,11 +14,10 @@ Descreva em poucas palavras o problema que esta receita resolve e, em seguida, m
 trecho que funciona.
 
 ```python
-from <project_name> import main
+from opendata_debenturescombr import read_characteristics
 
 
-# Replace with a real, runnable example of your public API.
-main()
+df_characteristics = read_characteristics()
 ```
 
 ## Receita: <outra tarefa>

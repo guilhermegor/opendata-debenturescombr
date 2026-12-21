@@ -6,22 +6,6 @@ Interface pública desta biblioteca.
 
 ---
 
-## Módulo: `main`
-
-Módulo de ponto de entrada. Estenda-o com as funções públicas da sua biblioteca.
-
-### `main() -> None`
-
-Executa o ponto de entrada da biblioteca. Troque o corpo pela lógica de nível superior do seu projeto.
-
-```python
-from <package_name>.main import main
-
-main()
-```
-
----
-
 ## Módulo: `characteristics`
 
 Lê o cadastro de debêntures do SND (exportação "Características" de
