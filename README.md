@@ -82,6 +82,12 @@ df_todas = pd.concat(
 )
 ```
 
+A exportação abre com o aviso "PARA CONSULTAR CARACTERISTICAS E DOCUMENTOS DE DEBENTURES,
+ACESSE DATA.ANBIMA.COM.BR. EM CASO DE DUVIDAS, ENTRE EM CONTATO VIA FALE CONOSCO.", mas o
+cadastro do SND ainda é servido por ela: em 21/12/2026, 10.160 linhas públicas e 953 privadas.
+Se a fonte for descontinuada, o pacote mantém o leitor, com um aviso de isenção e um alerta em
+tempo de execução.
+
 <!-- slug: project-structure -->
 ## Estrutura do projeto
 
