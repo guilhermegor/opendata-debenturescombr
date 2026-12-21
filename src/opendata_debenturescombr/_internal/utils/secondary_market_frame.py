@@ -2,17 +2,20 @@
 
 Every column is renamed from the source label to UPPER_SNAKE (``snd_export.upper_snake``).
 Dates are ``dd/mm/yyyy``, counts are plain digits, prices and the curve percentage use a
-decimal comma with ``.`` thousands (parsed to ``Decimal``, never ``float``). Blank cells, the
-``-`` placeholder and the ``ND`` ("not available") marker are missing.
+decimal comma with ``.`` thousands, parsed to ``Decimal`` (never ``float``) by the strict
+parser shared with the register. Blank cells, the ``-`` placeholder and the ``ND`` ("not
+available") marker are missing.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from decimal import Decimal, InvalidOperation
 
 import pandas as pd
 
+from opendata_debenturescombr._internal.utils.characteristics_frame import (
+    _to_decimal,
+)
 from opendata_debenturescombr._internal.utils.snd_export import upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
@@ -40,21 +43,6 @@ def _to_date(ser_text: pd.Series) -> pd.Series:
 def _to_integer(ser_text: pd.Series) -> pd.Series:
     """Parse digits to nullable ``Int64`` (any other text raises)."""
     return pd.to_numeric(ser_text, errors="raise").astype("Int64")
-
-
-@type_checker
-def _decimal_or_raise(str_value: str) -> Decimal:
-    """Parse one decimal-comma cell, turning ``InvalidOperation`` into ``ValueError``."""
-    try:
-        return Decimal(str_value.replace(".", "").replace(",", "."))
-    except InvalidOperation as err:
-        raise ValueError(f"malformed decimal cell: {str_value!r}") from err
-
-
-@type_checker
-def _to_decimal(ser_text: pd.Series) -> pd.Series:
-    """Parse decimal-comma text (``1.234,56``) to ``Decimal``; missing becomes ``None``."""
-    return ser_text.map(_decimal_or_raise, na_action="ignore").astype("object")
 
 
 @type_checker

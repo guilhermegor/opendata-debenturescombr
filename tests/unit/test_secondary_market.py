@@ -135,6 +135,17 @@ def test_read_secondary_market_drops_the_thousands_dot(df_prices: pd.DataFrame) 
     assert df_prices["PU_MINIMO"].iloc[1] == Decimal("1023.378156")
 
 
+def test_read_secondary_market_prices_round_trip_to_the_source_text(
+    df_prices: pd.DataFrame,
+) -> None:
+    """Every price formats back to the exact cell the source wrote (no mark was misread)."""
+    list_cells = [str_line.split("\t")[7] for str_line in _body_lines()[1:]]
+    assert [
+        f"{decimal_price:,.6f}".translate(str.maketrans(",.", ".,"))
+        for decimal_price in df_prices["PU_MEDIO"]
+    ] == list_cells
+
+
 def test_read_secondary_market_turns_nd_into_missing(df_prices: pd.DataFrame) -> None:
     """The source writes ``ND`` when it has no curve percentage; it is missing, not text."""
     int_nd = sum(str_line.endswith("\tND") for str_line in _body_lines())
