@@ -1,0 +1,68 @@
+"""Renaming and typing of the raw SND average-term frame (pure transform, no I/O).
+
+Every column is renamed from the source label to UPPER_SNAKE (``snd_export.upper_snake``).
+Dates are ``dd/mm/yyyy``; the two term columns are years with a decimal comma (``Decimal``,
+never ``float``). Blank cells and the ``-`` placeholder are missing.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+import pandas as pd
+
+from opendata_debenturescombr._internal.utils.characteristics_frame import (
+    _clean_text,  # noqa: PLC2701 -- one typing rule for every SND export
+    _to_date,  # noqa: PLC2701
+    _to_decimal,  # noqa: PLC2701
+)
+from opendata_debenturescombr._internal.utils.snd_export import upper_snake
+from opendata_debenturescombr._internal.utils.typing import type_checker
+
+
+TUPLE_AVERAGE_TERM_DATE_COLS = (
+    "DATA_DE_REGISTRO_CVM",
+    "DATA_DE_EMISSAO",
+    "DATA_DA_1A_REPACTUACAO",
+    "DATA_DE_VENCIMENTO",
+)
+TUPLE_AVERAGE_TERM_DECIMAL_COLS = (
+    "PRAZO_EM_ANOS_DE_VENCIMENTO",
+    "PRAZO_EM_ANOS_DE_REPACTUACAO",
+)
+
+
+@type_checker
+def normalise_average_term(df_raw: pd.DataFrame) -> pd.DataFrame:
+    """Rename the export to UPPER_SNAKE and type its dates and terms.
+
+    Parameters
+    ----------
+    df_raw : pd.DataFrame
+        The contract-validated text frame with the source's column labels.
+
+    Returns
+    -------
+    pd.DataFrame
+        Dates as ``date``, terms in years as ``Decimal``, every other column as stripped
+        text; missing cells are ``NA``.
+
+    Raises
+    ------
+    ValueError
+        When a date or term cell holds text of another shape (the layout changed).
+    """
+    df_text = df_raw.rename(columns=upper_snake).apply(_clean_text)
+    return df_text.apply(lambda ser_col: _DICT_PARSERS.get(str(ser_col.name), _keep)(ser_col))
+
+
+@type_checker
+def _keep(ser_text: pd.Series) -> pd.Series:
+    """Return a text column unchanged."""
+    return ser_text
+
+
+_DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
+    **dict.fromkeys(TUPLE_AVERAGE_TERM_DATE_COLS, _to_date),
+    **dict.fromkeys(TUPLE_AVERAGE_TERM_DECIMAL_COLS, _to_decimal),
+}

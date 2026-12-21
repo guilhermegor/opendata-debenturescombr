@@ -332,6 +332,34 @@ As URLs das exportações lidas pelos três leitores, gravadas na coluna `url` d
 
 ---
 
+## Módulo: `average_term`
+
+Lê o prazo médio das debêntures do SND (exportação "Prazo Médio" de
+<https://www.debentures.com.br>).
+
+### `read_average_term(*, bool_excluded=None, dt_registration_start=None, dt_registration_end=None, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Baixa a exportação do dia (com cache diário por conjunto de filtros), descarta o preâmbulo de
+texto livre, valida as 15 colunas da fonte e devolve uma linha por ativo. `bool_excluded=True`
+lê só os ativos excluídos, `False` só os registrados e `None` não filtra; as datas filtram o
+registro na CVM. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`EMISSOR`, `ATIVO`,
+`DATA_DE_VENCIMENTO`, `PRAZO_EM_ANOS_DE_VENCIMENTO`, ...): datas como `date`, prazos em anos
+como `Decimal` e `-` como nulo, seguidas das colunas de proveniência `url` e `updated_at`. As
+duas médias do preâmbulo são deriváveis das linhas e não são devolvidas.
+
+```python
+from opendata_debenturescombr import read_average_term
+
+df_prazos = read_average_term(bool_excluded=False)
+```
+
+### `URL_AVERAGE_TERM`
+
+A URL base da exportação lida por `read_average_term`; a coluna `url` de cada linha traz a URL
+completa, com os filtros.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:

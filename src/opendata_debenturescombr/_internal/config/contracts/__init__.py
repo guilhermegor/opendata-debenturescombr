@@ -16,6 +16,10 @@ delete the example once your own contracts exist.
 
 from __future__ import annotations
 
+from opendata_debenturescombr._internal.config.contracts.average_term import (
+    CONTRACT_AVERAGE_TERM,
+    STR_FIRST_LABEL_AVERAGE_TERM,
+)
 from opendata_debenturescombr._internal.config.contracts.characteristics import (
     CONTRACT_CHARACTERISTICS,
     STR_FIRST_LABEL,
@@ -68,6 +72,7 @@ from opendata_debenturescombr._internal.utils.tabular_reader import (
 
 __all__ = [
     "CONTRACT_AGENTES_FIDUCIARIOS",
+    "CONTRACT_AVERAGE_TERM",
     "CONTRACT_BANCOS_MANDATARIOS",
     "CONTRACT_CHARACTERISTICS",
     "CONTRACT_COORDENADORES",
@@ -86,6 +91,7 @@ __all__ = [
     "FileContract",
     "find_file_problems",
     "STR_FIRST_LABEL",
+    "STR_FIRST_LABEL_AVERAGE_TERM",
     "STR_FIRST_LABEL_COMMISSION",
     "STR_FIRST_LABEL_DESTINATION",
     "STR_FIRST_LABEL_EVENT_UNIT_PRICES",
