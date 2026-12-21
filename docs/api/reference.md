@@ -190,6 +190,32 @@ A URL da exportação lida por `read_event_unit_prices`, gravada na coluna `url`
 
 ---
 
+## Módulo: `events_agenda`
+
+Lê a agenda de eventos financeiros do SND (exportação "Agenda de Eventos Financeiros" de
+<https://www.debentures.com.br>).
+
+### `read_events_agenda(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Baixa a exportação do dia (com cache diário em `$XDG_CACHE_HOME/opendata-debenturescombr`),
+descarta o preâmbulo de texto livre, valida as 8 colunas da fonte e devolve uma linha por
+evento agendado (juros, amortização, prêmio, vencimento...). As colunas seguem os rótulos da
+fonte em UPPER_SNAKE (`DATA_DO_EVENTO`, `DATA_DO_PAGAMENTO`, `EMISSOR`, `ATIVO`, `EVENTO`,
+`TIPO`, `TAXA_PERCENTUAL`, `LIQUIDACAO`): datas como `date`, a taxa como `Decimal`, seguidas
+das colunas de proveniência `url` e `updated_at`.
+
+```python
+from opendata_debenturescombr import read_events_agenda
+
+df_agenda = read_events_agenda()
+```
+
+### `URL_EVENTS_AGENDA`
+
+A URL da exportação lida por `read_events_agenda`, gravada na coluna `url` de cada linha.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:

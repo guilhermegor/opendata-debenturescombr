@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 import re
+import tempfile
 
 import pandas as pd
 
@@ -87,21 +88,22 @@ def read_events_agenda(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    path_body = path_export.with_suffix(".body.csv")
     bytes_body = strip_preamble(
         path_export.read_bytes(), str_first_label=STR_FIRST_LABEL_EVENTS_AGENDA
     )
-    # Every data line ends with one tab more than the header has columns; pandas would then
-    # take the first column as the index.
-    path_body.write_bytes(_RE_TRAILING_TAB.sub(b"", bytes_body))
-    df_raw = read_table(
-        path_body,
-        str_sheet="",
-        dict_dtypes=dict.fromkeys(CONTRACT_EVENTS_AGENDA.tuple_required, "str"),
-        cls_contract=CONTRACT_EVENTS_AGENDA,
-        str_csv_sep="\t",
-        str_encoding=STR_SND_ENCODING,
-    )
+    with tempfile.TemporaryDirectory() as str_tmp:
+        path_body = Path(str_tmp) / "body.csv"
+        # Every data line ends with one tab more than the header has columns; pandas would
+        # then take the first column as the index.
+        path_body.write_bytes(_RE_TRAILING_TAB.sub(b"", bytes_body))
+        df_raw = read_table(
+            path_body,
+            str_sheet="",
+            dict_dtypes=dict.fromkeys(CONTRACT_EVENTS_AGENDA.tuple_required, "str"),
+            cls_contract=CONTRACT_EVENTS_AGENDA,
+            str_csv_sep="\t",
+            str_encoding=STR_SND_ENCODING,
+        )
     return stamp_provenance(
         normalise_events_agenda(df_raw),
         str_url=URL_EVENTS_AGENDA,
