@@ -138,3 +138,10 @@ def test_normalise_stock_to_mature_drops_the_total_row() -> None:
 def test_read_stock_to_mature_stamps_the_source_url(df_stock: pd.DataFrame) -> None:
     """Every row carries the URL it came from."""
     assert set(df_stock["url"]) == {URL_STOCK_TO_MATURE}
+
+
+def test_normalise_stock_to_mature_refuses_a_decimal_point_amount() -> None:
+    """A dot that is not a thousands group is refused, never read as ``1033``."""
+    df_raw = pd.DataFrame({"Ativo": ["ABCD11"], "Estoque em": ["103.3"]})
+    with pytest.raises(ValueError, match="103.3"):
+        normalise_stock_to_mature(df_raw)
