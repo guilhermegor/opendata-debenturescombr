@@ -912,7 +912,7 @@ def test_show_reads_blobs_from_the_root_not_the_process_cwd(
     path_repo = tmp_path / "repo"
     path_repo.mkdir()
     _git_in(path_repo, "init", "-q")
-    (path_repo / "a.py").write_text("X = 1\n", encoding="utf-8")
+    (path_repo / "a.py").write_bytes(b"X = 1\n")
     _git_in(path_repo, "add", ".")
     path_elsewhere = tmp_path / "elsewhere"
     path_elsewhere.mkdir()
