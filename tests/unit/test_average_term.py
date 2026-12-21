@@ -162,6 +162,30 @@ def test_read_average_term_rejects_other_text_in_a_date_column(tmp_path: Path) -
         )
 
 
+def _serve_point_decimal(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Serve the fixture with a decimal point where the first term had a comma."""
+    path_dest.write_bytes(PATH_FIXTURE.read_bytes().replace(b"\t0,1\t", b"\t0.1\t", 1))
+    return path_dest
+
+
+def test_read_average_term_parses_the_renegotiation_term(df_term: pd.DataFrame) -> None:
+    """The first renegotiation term in the fixture is the exact decimal its cell writes."""
+    list_rows = _fixture_lines()[1:]
+    int_row = next(i for i, list_row in enumerate(list_rows) if list_row[7] != "-")
+    str_cell = list_rows[int_row][7].strip()
+    assert df_term["PRAZO_EM_ANOS_DE_REPACTUACAO"].iloc[int_row] == Decimal(
+        str_cell.replace(",", ".")
+    )
+
+
+def test_read_average_term_rejects_a_decimal_point_term(tmp_path: Path) -> None:
+    """A term written ``0.1`` is a layout change: the strict comma parser raises, not ``01``."""
+    with pytest.raises(ValueError, match="decimal"):
+        read_average_term(
+            dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_serve_point_decimal
+        )
+
+
 def test_read_average_term_rejects_a_missing_header(tmp_path: Path) -> None:
     """An export without the ``Emissor`` header row raises instead of guessing."""
     with pytest.raises(ValueError, match="header row"):
