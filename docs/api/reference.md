@@ -266,6 +266,25 @@ df_estoque = read_stock_to_mature()
 
 A URL da exportação lida por `read_stock_to_mature`, gravada na coluna `url` de cada linha.
 
+### `read_agentes_fiduciarios`, `read_bancos_mandatarios`, `read_coordenadores`, `read_instituicoes_depositarias`
+
+Assinatura de cada um: `(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`.
+
+Leem os registros de participantes do SND, que são blocos (nome, contato, ativos atendidos) e não
+tabelas, e devolvem uma linha por par participante-ativo, com cache diário. Colunas: `CONTATO`,
+`TELEFONE`, `EMISSORES`, `ATIVOS` e `SITUACAO` (rótulos do arquivo), `INFERIDO_PARTICIPANTE` (a linha
+de nome, sem rótulo na fonte) e a proveniência `url` e `updated_at`.
+
+```python
+from opendata_debenturescombr import read_agentes_fiduciarios
+
+df_agentes = read_agentes_fiduciarios()
+```
+
+### `URL_AGENTES_FIDUCIARIOS`, `URL_BANCOS_MANDATARIOS`, `URL_COORDENADORES`, `URL_INSTITUICOES_DEPOSITARIAS`
+
+As URLs das exportações lidas pelos leitores acima, gravadas na coluna `url` de cada linha.
+
 ---
 
 ## Adicionando novos módulos
