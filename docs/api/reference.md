@@ -72,6 +72,36 @@ A URL da exportação das debêntures privadas (`tip_deb=privadas`), lida por
 
 ---
 
+## Módulo: `secondary_market`
+
+Lê os preços de negociação do mercado secundário do SND (exportação "Preços de Negociação" de
+<https://www.debentures.com.br>).
+
+### `read_secondary_market(*, dt_start, dt_end, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Baixa a exportação do intervalo (com cache diário em `$XDG_CACHE_HOME/opendata-debenturescombr`),
+descarta o preâmbulo de texto livre, valida as 10 colunas da fonte e devolve uma linha por
+debênture negociada e dia. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`DATA`,
+`EMISSOR`, `CODIGO_DO_ATIVO`, `ISIN`, `QUANTIDADE`, `NUMERO_DE_NEGOCIOS`, `PU_MINIMO`,
+`PU_MEDIO`, `PU_MAXIMO`, `PU_DA_CURVA`): datas como `date`, contagens como `Int64`, preços e
+percentual da curva como `Decimal` (`ND` e `-` viram ausentes), seguidas das colunas de
+proveniência `url` e `updated_at`.
+
+```python
+from datetime import date
+
+from opendata_debenturescombr import read_secondary_market
+
+df_precos = read_secondary_market(dt_start=date(2026, 12, 15), dt_end=date(2026, 12, 18))
+```
+
+### `URL_SECONDARY_MARKET`
+
+O modelo de URL da exportação lida por `read_secondary_market` (datas `yyyymmdd`), gravada
+já preenchida na coluna `url` de cada linha.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:

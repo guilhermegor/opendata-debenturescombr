@@ -9,7 +9,7 @@ decimal comma with ``.`` thousands (parsed to ``Decimal``, never ``float``). Bla
 from __future__ import annotations
 
 from collections.abc import Callable
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 import pandas as pd
 
@@ -42,13 +42,18 @@ def _to_integer(ser_text: pd.Series) -> pd.Series:
     return pd.to_numeric(ser_text, errors="raise").astype("Int64")
 
 
+def _decimal_or_raise(str_value: str) -> Decimal:
+    """Parse one decimal-comma cell, turning ``InvalidOperation`` into ``ValueError``."""
+    try:
+        return Decimal(str_value.replace(".", "").replace(",", "."))
+    except InvalidOperation as err:
+        raise ValueError(f"malformed decimal cell: {str_value!r}") from err
+
+
 @type_checker
 def _to_decimal(ser_text: pd.Series) -> pd.Series:
     """Parse decimal-comma text (``1.234,56``) to ``Decimal``; missing becomes ``None``."""
-    return ser_text.map(
-        lambda str_value: Decimal(str_value.replace(".", "").replace(",", ".")),
-        na_action="ignore",
-    ).astype("object")
+    return ser_text.map(_decimal_or_raise, na_action="ignore").astype("object")
 
 
 @type_checker

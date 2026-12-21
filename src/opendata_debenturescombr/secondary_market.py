@@ -10,7 +10,9 @@ dates; ``dd/mm/yyyy`` answers HTTP 500.
 from __future__ import annotations
 
 from datetime import date
+import hashlib
 from pathlib import Path
+import tempfile
 
 import pandas as pd
 
@@ -24,7 +26,6 @@ from opendata_debenturescombr._internal.utils.daily_cache import (
 )
 from opendata_debenturescombr._internal.utils.http_downloader import DownloadFn, download_file
 from opendata_debenturescombr._internal.utils.provenance import (
-    hash_artifact,
     resolve_package_version,
     stamp_provenance,
 )
@@ -99,22 +100,23 @@ def read_secondary_market(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    path_body = path_export.with_suffix(".body.csv")
-    path_body.write_bytes(
-        strip_preamble(path_export.read_bytes(), str_first_label=STR_FIRST_LABEL_SECONDARY_MARKET)
-    )
-    df_raw = read_table(
-        path_body,
-        str_sheet="",
-        dict_dtypes=dict.fromkeys(CONTRACT_SECONDARY_MARKET.tuple_required, "str"),
-        cls_contract=CONTRACT_SECONDARY_MARKET,
-        str_csv_sep="\t",
-        str_encoding=STR_SND_ENCODING,
-    )
+    bytes_export = path_export.read_bytes()
+    bytes_body = strip_preamble(bytes_export, str_first_label=STR_FIRST_LABEL_SECONDARY_MARKET)
+    with tempfile.TemporaryDirectory() as str_tmp:
+        path_body = Path(str_tmp) / "body.csv"
+        path_body.write_bytes(bytes_body)
+        df_raw = read_table(
+            path_body,
+            str_sheet="",
+            dict_dtypes=dict.fromkeys(CONTRACT_SECONDARY_MARKET.tuple_required, "str"),
+            cls_contract=CONTRACT_SECONDARY_MARKET,
+            str_csv_sep="\t",
+            str_encoding=STR_SND_ENCODING,
+        )
     return stamp_provenance(
         normalise_secondary_market(df_raw),
         str_url=str_url,
         cls_contract=CONTRACT_SECONDARY_MARKET,
-        str_content_hash=hash_artifact(path_export),
+        str_content_hash=hashlib.sha256(bytes_export).hexdigest(),
         str_package_version=resolve_package_version("opendata-debenturescombr"),
     )
