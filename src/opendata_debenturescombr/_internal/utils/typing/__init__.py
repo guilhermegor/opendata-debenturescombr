@@ -16,7 +16,9 @@ from __future__ import annotations
 
 from opendata_debenturescombr._internal.utils.typing.abc_type_checker import ABCTypeCheckerMeta
 from opendata_debenturescombr._internal.utils.typing.decorators import type_checker
-from opendata_debenturescombr._internal.utils.typing.protocol_type_checker import ProtocolTypeCheckerMeta
+from opendata_debenturescombr._internal.utils.typing.protocol_type_checker import (
+    ProtocolTypeCheckerMeta,
+)
 from opendata_debenturescombr._internal.utils.typing.type_checker import TypeChecker
 from opendata_debenturescombr._internal.utils.typing.validate import validate_type
 
