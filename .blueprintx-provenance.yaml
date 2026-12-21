@@ -1,0 +1,6 @@
+tier: lib-minimal
+review_bot_roster: true
+blueprintx_version: 5.0.4
+blueprintx_commit: c77969310c8ade5b3caf5d91a20e11d493430d40
+scaffold_commit: c77969310c8ade5b3caf5d91a20e11d493430d40
+scaffolded_at: 2026-12-21T09:00:12Z

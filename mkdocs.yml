@@ -1,0 +1,71 @@
+site_name: opendata-debenturescombr
+site_description: "Pacote Python para coletar dados de debêntures do debentures.com.br (SND — Sistema Nacional de Debêntures): características, ofertas primárias, mercado secundário, preços de referência e PU, com cache e proveniência."
+repo_url: https://github.com/guilhermegor/opendata-debenturescombr
+copyright: 'Generated from the lib-minimal template via <a href="https://github.com/guilhermegor/blueprintx">BlueprintX</a>.'
+nav:
+  - Início: index.md
+  - Guia:
+      - Uso: usage.md
+      - Exemplos: examples.md
+  - Referência da API:
+      - Visão geral: api/index.md
+      - Referência: api/reference.md
+  - Projeto:
+      - FAQ: faq.md
+      - Contribuindo: contributing.md
+      - Lançando a 1.0.0: releasing-1-0-0.md
+      - Histórico de mudanças: changelog.md
+      - Incidentes: incidents.md
+
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+  language: pt-BR
+  logo: assets/logo.png
+  favicon: assets/logo.png
+  palette:
+    - scheme: default
+      primary: custom
+      toggle:
+        icon: material/weather-night
+        name: Alternar para o modo escuro
+    - scheme: slate
+      primary: custom
+      toggle:
+        icon: material/white-balance-sunny
+        name: Alternar para o modo claro
+extra_css:
+  - stylesheets/brand.css
+extra:
+  version:
+    provider: mike
+
+markdown_extensions:
+  - admonition
+  - toc:
+      permalink: true
+  - tables
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path:
+        - .
+
+exclude_docs: |
+  superpowers/
+  CLAUDE.md
+  AGENTS.md
+  blueprintx-lessons.md
+  dotfiles-dev-lessons.md
+  checkpoints.md
+  blueprintx-lessons.md
+
+validation:
+  nav:
+    omitted_files: warn
