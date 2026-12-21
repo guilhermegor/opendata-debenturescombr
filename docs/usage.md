@@ -75,3 +75,24 @@ Configure uma única vez, em cada índice (pypi.org e test.pypi.org), um pending
 
 Depois que a primeira execução de `release-pypi.yaml` criar a branch `gh-pages`, rode
 `poe enable_pages` uma vez para publicar a documentação.
+
+## Registros de participantes do SND
+
+`read_agentes_fiduciarios`, `read_bancos_mandatarios`, `read_coordenadores` e
+`read_instituicoes_depositarias` leem os quatro registros de participantes
+(`consultaadados/participantes/*_e.asp`). Cada arquivo é uma sequência de blocos (nome do
+participante, linha `Contato:… Telefone:…`, ativos atendidos), não uma tabela; o leitor devolve
+uma linha por par participante-ativo, com cache diário e proveniência.
+
+```python
+from opendata_debenturescombr import read_agentes_fiduciarios
+
+df_agentes = read_agentes_fiduciarios()
+```
+
+Colunas: `CONTATO` e `TELEFONE` (rótulos da linha de contato), `EMISSORES`, `ATIVOS` e `SITUACAO`
+(rótulos do cabeçalho dos ativos) e `INFERIDO_PARTICIPANTE`, a linha de nome que o arquivo não
+rotula (ela precede a linha de contato de todos os blocos). Os valores seguem a fonte (`N/D`, `-`
+e `.` incluídos). O arquivo de instituições depositárias abre com ativos anteriores a qualquer
+bloco: esses ficam com `INFERIDO_PARTICIPANTE` vazio. Em coordenadores, o `;` que envolve cada
+célula é removido.

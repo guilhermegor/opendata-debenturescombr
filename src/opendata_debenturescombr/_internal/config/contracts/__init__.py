@@ -33,6 +33,12 @@ from opendata_debenturescombr._internal.config.contracts.historical_prices impor
     CONTRACT_HISTORICAL_PRICES,
     STR_FIRST_LABEL_HISTORICAL_PRICES,
 )
+from opendata_debenturescombr._internal.config.contracts.participants import (
+    CONTRACT_AGENTES_FIDUCIARIOS,
+    CONTRACT_BANCOS_MANDATARIOS,
+    CONTRACT_COORDENADORES,
+    CONTRACT_INSTITUICOES_DEPOSITARIAS,
+)
 from opendata_debenturescombr._internal.config.contracts.primary_offers import (
     CONTRACT_PRIMARY_OFFERS,
     STR_FIRST_LABEL_PRIMARY_OFFERS,
@@ -53,10 +59,14 @@ from opendata_debenturescombr._internal.utils.tabular_reader import (
 
 
 __all__ = [
+    "CONTRACT_AGENTES_FIDUCIARIOS",
+    "CONTRACT_BANCOS_MANDATARIOS",
     "CONTRACT_CHARACTERISTICS",
+    "CONTRACT_COORDENADORES",
     "CONTRACT_EVENT_UNIT_PRICES",
     "CONTRACT_EVENTS_AGENDA",
     "CONTRACT_HISTORICAL_PRICES",
+    "CONTRACT_INSTITUICOES_DEPOSITARIAS",
     "CONTRACT_PRIMARY_OFFERS",
     "CONTRACT_SECONDARY_MARKET",
     "CONTRACT_STOCK_TO_MATURE",
