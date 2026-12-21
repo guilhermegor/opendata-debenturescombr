@@ -24,7 +24,6 @@ from opendata_debenturescombr._internal.config.contracts import (
     CONTRACT_DAILY_JOURNAL,
     CONTRACT_DEFAULTS,
     CONTRACT_RENEGOTIATIONS,
-    FileContract,
 )
 from opendata_debenturescombr._internal.utils.daily_cache import (
     download_daily,
@@ -40,6 +39,7 @@ from opendata_debenturescombr._internal.utils.register_history_frame import (
     parse_defaults,
     parse_renegotiations,
 )
+from opendata_debenturescombr._internal.utils.tabular_reader import FileContract  # noqa: TID251
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -178,7 +178,7 @@ def read_defaults(
         fn_download=fn_download,
     )
     return _stamp(
-        parse_defaults(bytes_page, CONTRACT_DEFAULTS),
+        parse_defaults(bytes_page, cls_contract=CONTRACT_DEFAULTS),
         str_url=str_url,
         cls_contract=CONTRACT_DEFAULTS,
         bytes_body=bytes_page,
@@ -248,7 +248,7 @@ def read_renegotiations(
         fn_download=fn_download,
     )
     return _stamp(
-        parse_renegotiations(bytes_page, CONTRACT_RENEGOTIATIONS),
+        parse_renegotiations(bytes_page, cls_contract=CONTRACT_RENEGOTIATIONS),
         str_url=str_url,
         cls_contract=CONTRACT_RENEGOTIATIONS,
         bytes_body=bytes_page,
@@ -285,11 +285,13 @@ def read_daily_journal(
     ValueError
         When the export layout differs from the pinned contract.
     """
-    str_url = f"{URL_DAILY_JOURNAL}?{urlencode({'op_exc': '', 'emissor': '', 'ativo': str_asset_code})}"
+    str_query = urlencode({"op_exc": "", "emissor": "", "ativo": str_asset_code})
+    str_url = f"{URL_DAILY_JOURNAL}?{str_query}"
     with tempfile.TemporaryDirectory() as str_tmp:
-        bytes_export = fn_download(str_url=str_url, path_dest=Path(str_tmp) / "diario.txt").read_bytes()
+        path_export = fn_download(str_url=str_url, path_dest=Path(str_tmp) / "diario.txt")
+        bytes_export = path_export.read_bytes()
     return _stamp(
-        parse_daily_journal(bytes_export, CONTRACT_DAILY_JOURNAL),
+        parse_daily_journal(bytes_export, cls_contract=CONTRACT_DAILY_JOURNAL),
         str_url=str_url,
         cls_contract=CONTRACT_DAILY_JOURNAL,
         bytes_body=bytes_export,

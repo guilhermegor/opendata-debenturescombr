@@ -1,6 +1,8 @@
 """Unit tests for the SND per-asset history readers (fixture-backed, no network)."""
 
+from collections.abc import Callable
 from datetime import date
+from functools import partial
 from pathlib import Path
 import re
 
@@ -26,29 +28,31 @@ DT_START = date(2000, 1, 1)
 BYTES_BODY_MARK = b'class="Tab10333333">'
 
 
-def _serve(str_name: str):
-    """Build a download stand-in that copies one fixture to the requested path.
+def _copy_fixture(str_url: str, *, str_name: str, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Stand in for the HTTP seam by copying one trimmed real fixture.
 
     Parameters
     ----------
+    str_url : str
+        Ignored; the fixture is served whatever the URL.
     str_name : str
         File name under ``tests/fixtures/register_history``.
+    path_dest : pathlib.Path
+        Where the caller wants the bytes.
+    int_timeout_s : int
+        Ignored.
 
     Returns
     -------
-    Callable
-        A function with the download seam's call shape.
+    pathlib.Path
+        ``path_dest``, now holding the fixture.
     """
-
-    def _fake(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
-        path_dest.write_bytes((PATH_FIXTURES / str_name).read_bytes())
-        return path_dest
-
-    return _fake
+    path_dest.write_bytes((PATH_FIXTURES / str_name).read_bytes())
+    return path_dest
 
 
-def _read(str_name: str, tmp_path: Path, str_reader: str = "defaults") -> pd.DataFrame:
-    """Read one fixture through the public function of ``str_reader``.
+def _read(str_name: str, *, tmp_path: Path, fn_read: Callable[..., pd.DataFrame]) -> pd.DataFrame:
+    """Read one fixture through a public history reader.
 
     Parameters
     ----------
@@ -56,21 +60,20 @@ def _read(str_name: str, tmp_path: Path, str_reader: str = "defaults") -> pd.Dat
         Fixture file name.
     tmp_path : pathlib.Path
         Per-test cache directory.
-    str_reader : str
-        ``"defaults"`` or ``"renegotiations"``.
+    fn_read : Callable
+        ``read_defaults`` or ``read_renegotiations``.
 
     Returns
     -------
     pd.DataFrame
         The parsed frame.
     """
-    fn_read = {"defaults": read_defaults, "renegotiations": read_renegotiations}[str_reader]
     return fn_read(
         dt_start=DT_START,
         dt_end=DT_DAY,
         dt_reference=DT_DAY,
         path_cache_dir=tmp_path,
-        fn_download=_serve(str_name),
+        fn_download=partial(_copy_fixture, str_name=str_name),
     )
 
 
@@ -88,7 +91,7 @@ def df_defaults(tmp_path: Path) -> pd.DataFrame:
     pd.DataFrame
         The parsed defaults.
     """
-    return _read("inadimplencias_r.html", tmp_path)
+    return _read("inadimplencias_r.html", tmp_path=tmp_path, fn_read=read_defaults)
 
 
 @pytest.fixture
@@ -105,7 +108,7 @@ def df_renegotiations(tmp_path: Path) -> pd.DataFrame:
     pd.DataFrame
         The parsed renegotiations.
     """
-    return _read("repactuacoes_r.html", tmp_path, "renegotiations")
+    return _read("repactuacoes_r.html", tmp_path=tmp_path, fn_read=read_renegotiations)
 
 
 @pytest.fixture
@@ -117,7 +120,9 @@ def df_journal() -> pd.DataFrame:
     pd.DataFrame
         The parsed journal.
     """
-    return read_daily_journal("SBSP13", fn_download=_serve("diario_e.txt"))
+    return read_daily_journal(
+        "SBSP13", fn_download=partial(_copy_fixture, str_name="diario_e.txt")
+    )
 
 
 def test_read_defaults_keeps_one_row_per_asset_line(df_defaults: pd.DataFrame) -> None:
@@ -153,14 +158,15 @@ def test_read_defaults_stamps_the_query_url(df_defaults: pd.DataFrame) -> None:
 
 def test_read_defaults_no_answer_page_is_an_empty_frame(tmp_path: Path) -> None:
     """The source's "Não existe resposta" page reads as zero rows."""
-    assert _read("inadimplencias_r_vazio.html", tmp_path).empty
+    assert _read("inadimplencias_r_vazio.html", tmp_path=tmp_path, fn_read=read_defaults).empty
 
 
 def test_parse_defaults_rejects_a_changed_header() -> None:
     """A page whose header labels differ from the contract raises."""
-    bytes_page = (PATH_FIXTURES / "inadimplencias_r.html").read_bytes().replace(b"Motivo", b"Razao")
+    bytes_page = (PATH_FIXTURES / "inadimplencias_r.html").read_bytes()
+    bytes_page = bytes_page.replace(b"Motivo", b"Razao")
     with pytest.raises(ValueError, match="labels changed"):
-        parse_defaults(bytes_page, CONTRACT_DEFAULTS)
+        parse_defaults(bytes_page, cls_contract=CONTRACT_DEFAULTS)
 
 
 def test_read_renegotiations_keeps_one_row_per_table_row(df_renegotiations: pd.DataFrame) -> None:
@@ -207,7 +213,9 @@ def test_read_daily_journal_drops_the_wrapping_quotes(df_journal: pd.DataFrame) 
 
 def test_read_daily_journal_empty_body_is_an_empty_frame() -> None:
     """Most assets answer with a zero-byte body, which reads as zero rows."""
-    assert read_daily_journal("PETR26", fn_download=_serve("diario_e_vazio.txt")).empty
+    assert read_daily_journal(
+        "PETR26", fn_download=partial(_copy_fixture, str_name="diario_e_vazio.txt")
+    ).empty
 
 
 def test_read_daily_journal_stamps_the_asset_url(df_journal: pd.DataFrame) -> None:

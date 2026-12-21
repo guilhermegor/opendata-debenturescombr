@@ -58,7 +58,9 @@ class _TableCollector(HTMLParser):
         self._dict_end = {"table": self._close_table, "tr": self._close_row}
         self._dict_sink = {_STR_HEADER_CLASS: self._sink_header, _STR_BODY_CLASS: self._sink_row}
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+    def handle_starttag(  # noqa: PLR0917 -- overrides the HTMLParser signature
+        self, tag: str, attrs: list[tuple[str, str | None]]
+    ) -> None:
         """Dispatch an opening tag."""
         self._dict_start.get(tag, self._ignore)(dict(attrs))
 
@@ -118,30 +120,30 @@ def is_empty_answer(bytes_page: bytes) -> bool:
 
 
 @type_checker
-def _check_labels(tuple_found: tuple[str, ...], cls_contract: FileContract) -> None:
+def _check_labels(tuple_found: tuple[str, ...], *, cls_contract: FileContract) -> None:
     """Raise when the labels read differ from the pinned contract."""
     if tuple_found != cls_contract.tuple_required:
         raise ValueError(f"{cls_contract.str_name} labels changed: {tuple_found}")
 
 
 @type_checker
-def _parse_table(bytes_page: bytes, cls_contract: FileContract) -> list[list[str]]:
+def _parse_table(bytes_page: bytes, *, cls_contract: FileContract) -> list[list[str]]:
     """Return the body rows of a result page after checking its header labels."""
     cls_parser = _TableCollector()
     cls_parser.feed(bytes_page.decode(STR_ENCODING))
-    _check_labels(tuple(cls_parser.list_header), cls_contract)
+    _check_labels(tuple(cls_parser.list_header), cls_contract=cls_contract)
     return cls_parser.list_rows
 
 
 @type_checker
-def _check_widths(list_rows: list[list[str]], set_widths: frozenset[int]) -> None:
+def _check_widths(list_rows: list[list[str]], *, set_widths: frozenset[int]) -> None:
     """Raise when a body row has a cell count the layout does not use."""
     if not {len(list_cells) for list_cells in list_rows} <= set_widths:
         raise ValueError(f"unexpected row widths: {sorted({len(r) for r in list_rows})}")
 
 
 @type_checker
-def _pad(list_rows: list[list[str]], int_width: int) -> list[list[str | None]]:
+def _pad(list_rows: list[list[str]], *, int_width: int) -> list[list[str | None]]:
     """Pad every row with ``None`` to ``int_width`` cells (pandas refuses ragged rows)."""
     return [[*list_cells, *[None] * (int_width - len(list_cells))] for list_cells in list_rows]
 
@@ -165,7 +167,24 @@ def _empty_frame(tuple_columns: tuple[str, ...]) -> pd.DataFrame:
 
 
 @type_checker
-def parse_defaults(bytes_page: bytes, cls_contract: FileContract) -> pd.DataFrame:
+def _dated_assets(df_rows: pd.DataFrame) -> pd.DataFrame:
+    """Return the asset rows with the date row above each one carried into column 0.
+
+    Raises
+    ------
+    ValueError
+        When no asset row exists or one has no date row above it.
+    """
+    df_asset = df_rows[df_rows[3].notna()].assign(
+        **{"0": df_rows[1].where(df_rows[3].isna()).ffill()}
+    )
+    if df_asset.empty or df_asset["0"].isna().any():
+        raise ValueError("defaults page without a date above its first asset")
+    return df_asset.drop(columns=[0]).rename(columns={"0": 0})
+
+
+@type_checker
+def parse_defaults(bytes_page: bytes, *, cls_contract: FileContract) -> pd.DataFrame:
     """Parse the defaults page: a date row, then one row per asset under that date.
 
     Parameters
@@ -189,16 +208,14 @@ def parse_defaults(bytes_page: bytes, cls_contract: FileContract) -> pd.DataFram
     tuple_columns = ("INFERIDO_DATA", "ATIVO", "MOTIVO", "INFERIDO_CODIGO_DO_ATIVO")
     if is_empty_answer(bytes_page):
         return _empty_frame(tuple_columns)
-    list_rows = _parse_table(bytes_page, cls_contract)
-    _check_widths(list_rows, frozenset({_INT_DEFAULT_DATE_WIDTH, _INT_DEFAULT_ASSET_WIDTH}))
-    df_rows = pd.DataFrame(_pad(list_rows, _INT_DEFAULT_ASSET_WIDTH))
-    ser_date = df_rows[1].where(df_rows[3].isna()).ffill()
-    df_asset = df_rows[df_rows[3].notna()]
-    if ser_date[df_asset.index].isna().any() or df_asset.empty:
-        raise ValueError("defaults page without a date above its first asset")
+    list_rows = _parse_table(bytes_page, cls_contract=cls_contract)
+    _check_widths(
+        list_rows, set_widths=frozenset({_INT_DEFAULT_DATE_WIDTH, _INT_DEFAULT_ASSET_WIDTH})
+    )
+    df_asset = _dated_assets(pd.DataFrame(_pad(list_rows, int_width=_INT_DEFAULT_ASSET_WIDTH)))
     return pd.DataFrame(
         {
-            tuple_columns[0]: _to_date(ser_date[df_asset.index]),
+            tuple_columns[0]: _to_date(df_asset[0]),
             tuple_columns[1]: df_asset[1],
             tuple_columns[2]: df_asset[3],
             tuple_columns[3]: _asset_code(df_asset[1]),
@@ -207,7 +224,7 @@ def parse_defaults(bytes_page: bytes, cls_contract: FileContract) -> pd.DataFram
 
 
 @type_checker
-def parse_renegotiations(bytes_page: bytes, cls_contract: FileContract) -> pd.DataFrame:
+def parse_renegotiations(bytes_page: bytes, *, cls_contract: FileContract) -> pd.DataFrame:
     """Parse the renegotiations page: date, asset, resolution per row.
 
     Parameters
@@ -232,8 +249,8 @@ def parse_renegotiations(bytes_page: bytes, cls_contract: FileContract) -> pd.Da
     tuple_columns = ("DATA_DE_REPACTUACAO", "ATIVO", "DELIBERACAO", "INFERIDO_CODIGO_DO_ATIVO")
     if is_empty_answer(bytes_page):
         return _empty_frame(tuple_columns)
-    list_rows = _parse_table(bytes_page, cls_contract)
-    _check_widths(list_rows, frozenset({_INT_RENEGOTIATION_WIDTH}))
+    list_rows = _parse_table(bytes_page, cls_contract=cls_contract)
+    _check_widths(list_rows, set_widths=frozenset({_INT_RENEGOTIATION_WIDTH}))
     df_rows = pd.DataFrame(list_rows, columns=range(_INT_RENEGOTIATION_WIDTH))
     return pd.DataFrame(
         {
@@ -253,7 +270,23 @@ def _unquote(str_text: str) -> str:
 
 
 @type_checker
-def parse_daily_journal(bytes_export: bytes, cls_contract: FileContract) -> pd.DataFrame:
+def _split_journal(str_text: str) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Split a journal into its header ``Label :<TAB>value`` fields and its entries.
+
+    Raises
+    ------
+    ValueError
+        When the export has no ``Data`` / ``Texto`` entry.
+    """
+    cls_first = _RE_FIRST_ENTRY.search(str_text)
+    list_entries = _RE_JOURNAL_ENTRY.findall(str_text)
+    if cls_first is None or not list_entries:
+        raise ValueError("daily journal without a Data / Texto entry")
+    return _RE_JOURNAL_FIELD.findall(str_text[: cls_first.start()]), list_entries
+
+
+@type_checker
+def parse_daily_journal(bytes_export: bytes, *, cls_contract: FileContract) -> pd.DataFrame:
     """Parse the daily-journal export: the asset's header fields and one row per entry.
 
     Parameters
@@ -277,22 +310,13 @@ def parse_daily_journal(bytes_export: bytes, cls_contract: FileContract) -> pd.D
     tuple_columns = ("ATIVO", "SERIE", "SITUACAO", "CRITERIO_DE_CALCULO", "DATA", "TEXTO")
     if is_empty_answer(bytes_export):
         return _empty_frame(tuple_columns)
-    str_text = bytes_export.decode(STR_ENCODING)
-    cls_first = _RE_FIRST_ENTRY.search(str_text)
-    str_head = str_text[: cls_first.start()] if cls_first else str_text
-    list_fields = _RE_JOURNAL_FIELD.findall(str_head)
+    list_fields, list_entries = _split_journal(bytes_export.decode(STR_ENCODING))
     _check_labels(
         tuple(str_label for str_label, _ in list_fields) + cls_contract.tuple_required[-2:],
-        cls_contract,
+        cls_contract=cls_contract,
     )
-    list_entries = _RE_JOURNAL_ENTRY.findall(str_text)
-    if not list_entries:
-        raise ValueError("daily journal without a Data / Texto entry")
     list_values = [_squeeze(str_value) for _, str_value in list_fields]
     return pd.DataFrame(
-        [
-            [*list_values, str_date, _unquote(str_body)]
-            for str_date, str_body in list_entries
-        ],
+        [[*list_values, str_date, _unquote(str_body)] for str_date, str_body in list_entries],
         columns=list(tuple_columns),
     ).assign(DATA=lambda df_out: _to_date(df_out["DATA"]))
