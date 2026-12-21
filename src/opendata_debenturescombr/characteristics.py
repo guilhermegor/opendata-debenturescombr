@@ -15,8 +15,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from opendata_debenturescombr._internal.config.contracts import CONTRACT_CHARACTERISTICS
-from opendata_debenturescombr._internal.config.contracts.characteristics import STR_FIRST_LABEL
+from opendata_debenturescombr._internal.config.contracts import (
+    CONTRACT_CHARACTERISTICS,
+    STR_FIRST_LABEL,
+)
 from opendata_debenturescombr._internal.utils.characteristics_frame import (
     normalise_characteristics,
 )

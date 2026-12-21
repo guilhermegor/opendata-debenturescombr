@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from opendata_debenturescombr._internal.config.contracts.characteristics import (
     CONTRACT_CHARACTERISTICS,
+    STR_FIRST_LABEL,
 )
 from opendata_debenturescombr._internal.config.contracts.example_source import EXAMPLE_SOURCE
 from opendata_debenturescombr._internal.utils.tabular_reader import (
@@ -32,5 +33,6 @@ __all__ = [
     "ContractError",
     "EXAMPLE_SOURCE",
     "FileContract",
+    "STR_FIRST_LABEL",
     "find_file_problems",
 ]
