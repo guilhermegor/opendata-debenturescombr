@@ -192,6 +192,22 @@ def test_read_characteristics_rejects_a_moved_currency_column(tmp_path: Path) ->
         )
 
 
+def test_read_characteristics_rejects_a_trailing_extra_currency_column(tmp_path: Path) -> None:
+    """A ``Unidade Monetaria`` appended as the last header label must raise."""
+    str_text = PATH_FIXTURE.read_bytes().decode(STR_SND_ENCODING)
+    int_header_end = str_text.index("\n", str_text.index("Codigo do Ativo"))
+    str_bad = (
+        str_text[:int_header_end].rstrip("\r") + "\tUnidade Monetaria" + str_text[int_header_end:]
+    )
+
+    with pytest.raises(ValueError, match="currency columns"):
+        read_characteristics(
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_serve_text, str_text=str_bad),
+        )
+
+
 def test_to_decimal_rejects_a_malformed_cell_as_value_error() -> None:
     """``3,5%`` raises ``ValueError`` (not ``InvalidOperation``), as documented."""
     with pytest.raises(ValueError, match="malformed decimal"):

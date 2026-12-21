@@ -49,10 +49,10 @@ _STR_CURRENCY_LABEL = "Unidade Monetaria"
 
 @type_checker
 def _currency_pairs(tuple_labels: tuple[str, ...]) -> tuple[str, ...]:
-    """Return the label right after each ``Unidade Monetaria`` (the value it qualifies)."""
+    """Return the label right after each ``Unidade Monetaria`` (``""`` when it ends the header)."""
     return tuple(
         str_next
-        for str_label, str_next in zip(tuple_labels, tuple_labels[1:], strict=False)
+        for str_label, str_next in zip(tuple_labels, (*tuple_labels[1:], ""), strict=True)
         if str_label == _STR_CURRENCY_LABEL
     )
 
