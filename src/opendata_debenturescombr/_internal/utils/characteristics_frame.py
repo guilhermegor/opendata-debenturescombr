@@ -52,9 +52,7 @@ TUPLE_INTEGER_COLS = (
     "QUANTIDADE_PERMUTADA_FORA_DO_SND",
     "DIA_DE_REFERENCIA_PARA_INDICE_DE_PRECOS",
     "AMORTIZACAO_CADA",
-    "JUROS_CRITERIO_NOVO_PRAZO",
     "JUROS_CRITERIO_NOVO_CADA",
-    "PREMIO_CRITERIO_NOVO_PRAZO",
     "PREMIO_CRITERIO_NOVO_CADA",
     "PARTICIPACAO_CADA",
 )
@@ -102,8 +100,12 @@ def _to_date(ser_text: pd.Series) -> pd.Series:
 
 @type_checker
 def _to_integer(ser_text: pd.Series) -> pd.Series:
-    """Parse zero-padded digits to nullable ``Int64`` (any other text raises)."""
-    return pd.to_numeric(ser_text, errors="raise").astype("Int64")
+    """Parse zero-padded digits to nullable ``Int64`` (any other text raises).
+
+    The source pads a negative count before its sign (``000000-75000``).
+    """
+    ser_unpadded = ser_text.str.replace(r"^0+(?=-)", "", regex=True)
+    return pd.to_numeric(ser_unpadded, errors="raise").astype("Int64")
 
 
 @type_checker

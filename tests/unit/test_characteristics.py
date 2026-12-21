@@ -10,7 +10,10 @@ import pandas as pd
 import pytest
 
 from opendata_debenturescombr._internal.config.contracts import CONTRACT_CHARACTERISTICS
-from opendata_debenturescombr._internal.utils.characteristics_frame import _to_decimal
+from opendata_debenturescombr._internal.utils.characteristics_frame import (
+    _to_decimal,
+    _to_integer,
+)
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr.characteristics import URL_CHARACTERISTICS, read_characteristics
 
@@ -126,9 +129,14 @@ def test_read_characteristics_stamps_the_source_url(df_register: pd.DataFrame) -
     assert set(df_register["url"]) == {URL_CHARACTERISTICS}
 
 
-def test_read_characteristics_types_the_juros_prazo_as_integer(df_register: pd.DataFrame) -> None:
-    """``Juros Criterio Novo - Prazo`` ("252") is a day count, like its premium sibling."""
-    assert str(df_register["JUROS_CRITERIO_NOVO_PRAZO"].dtype) == "Int64"
+def test_read_characteristics_keeps_the_day_count_basis_as_text(df_register: pd.DataFrame) -> None:
+    """``Juros Criterio Novo - Prazo`` is a basis ("252", "UTI", "COM"), not a count."""
+    assert df_register["JUROS_CRITERIO_NOVO_PRAZO"].iloc[-1] == "UTI"
+
+
+def test_to_integer_reads_a_negative_padded_before_its_sign() -> None:
+    """The private register carries ``000000-75000`` in a quantity column."""
+    assert _to_integer(pd.Series(["000000-75000"], dtype="string")).tolist() == [-75000]
 
 
 def _serve_text(str_url: str, *, path_dest: Path, int_timeout_s: int = 0, str_text: str) -> Path:
