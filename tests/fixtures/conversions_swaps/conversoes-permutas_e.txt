@@ -1,0 +1,10 @@
+Condições de Conversão / Permuta das Debêntures - Gerado em 21/12/2026 07:18:28
+
+Código do Ativo	Nome da Empresa	Inicio (dd/mm/aaaa)	Fim (dd/mm/aaaa)	Classe	Paridade	Situação	
+TCTB12	C.P.E PENINSULA DO TUCURUCUTUBA	01/11/2002	Indeterminada	-	Fração ideal do empreendimento	Registrado
+TCTB22	C.P.E PENINSULA DO TUCURUCUTUBA	01/11/2002	Indeterminada	-	Fração ideal do empreendimento	Registrado
+TCTB32	C.P.E PENINSULA DO TUCURUCUTUBA	01/11/2002	Indeterminada	-	Fração ideal do empreendimento	Registrado
+TCTB42	C.P.E PENINSULA DO TUCURUCUTUBA	01/11/2002	Indeterminada	-	Fração ideal do empreendimento	Registrado
+TCTB52	C.P.E PENINSULA DO TUCURUCUTUBA	01/11/2002	Indeterminada	-	Fração ideal do empreendimento	Registrado
+TCTB62	C.P.E PENINSULA DO TUCURUCUTUBA	01/11/2002	Indeterminada	-	Fração ideal do empreendimento	Registrado
+NOTAS: C-Conversível CP-Conversível Permutável NCP-Não Conversível Permutável

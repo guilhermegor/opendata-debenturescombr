@@ -24,6 +24,10 @@ from opendata_debenturescombr._internal.config.contracts.characteristics import 
     CONTRACT_CHARACTERISTICS,
     STR_FIRST_LABEL,
 )
+from opendata_debenturescombr._internal.config.contracts.conversions_swaps import (
+    CONTRACT_CONVERSIONS_SWAPS,
+    STR_FIRST_LABEL_CONVERSIONS,
+)
 from opendata_debenturescombr._internal.config.contracts.event_unit_prices import (
     CONTRACT_EVENT_UNIT_PRICES,
     STR_FIRST_LABEL_EVENT_UNIT_PRICES,
@@ -84,6 +88,7 @@ __all__ = [
     "CONTRACT_AVERAGE_TERM",
     "CONTRACT_BANCOS_MANDATARIOS",
     "CONTRACT_CHARACTERISTICS",
+    "CONTRACT_CONVERSIONS_SWAPS",
     "CONTRACT_COORDENADORES",
     "CONTRACT_DISTRIBUTION_PROGRAMS",
     "CONTRACT_EARLY_MATURITIES",
@@ -106,6 +111,7 @@ __all__ = [
     "STR_FIRST_LABEL",
     "STR_FIRST_LABEL_AVERAGE_TERM",
     "STR_FIRST_LABEL_COMMISSION",
+    "STR_FIRST_LABEL_CONVERSIONS",
     "STR_FIRST_LABEL_DESTINATION",
     "STR_FIRST_LABEL_EVENT_UNIT_PRICES",
     "STR_FIRST_LABEL_EVENTS_AGENDA",
