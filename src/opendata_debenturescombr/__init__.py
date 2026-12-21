@@ -33,6 +33,14 @@ from .register_exits import (
     read_early_maturities,
     read_excluded_registrations,
 )
+from .register_history import (
+    URL_DAILY_JOURNAL,
+    URL_DEFAULTS,
+    URL_RENEGOTIATIONS,
+    read_daily_journal,
+    read_defaults,
+    read_renegotiations,
+)
 from .secondary_market import URL_SECONDARY_MARKET, read_secondary_market
 from .stock_exports import read_stock_by_asset, read_stock_by_period
 from .stock_to_mature import URL_STOCK_TO_MATURE, read_stock_to_mature
@@ -52,6 +60,8 @@ __all__ = [
     "read_characteristics",
     "read_conversions_swaps",
     "read_coordenadores",
+    "read_daily_journal",
+    "read_defaults",
     "read_distribution_programs",
     "read_early_maturities",
     "read_event_unit_prices",
@@ -62,6 +72,7 @@ __all__ = [
     "read_placement_commission",
     "read_placement_destination",
     "read_primary_offers",
+    "read_renegotiations",
     "read_secondary_market",
     "read_stock_by_asset",
     "read_stock_by_period",
@@ -73,6 +84,8 @@ __all__ = [
     "URL_CHARACTERISTICS_PRIVATE",
     "URL_CONVERSIONS_SWAPS",
     "URL_COORDENADORES",
+    "URL_DAILY_JOURNAL",
+    "URL_DEFAULTS",
     "URL_DISTRIBUTION_PROGRAMS",
     "URL_EARLY_MATURITIES",
     "URL_EVENT_UNIT_PRICES",
@@ -83,6 +96,7 @@ __all__ = [
     "URL_PLACEMENT_COMMISSION",
     "URL_PLACEMENT_DESTINATION",
     "URL_PRIMARY_OFFERS",
+    "URL_RENEGOTIATIONS",
     "URL_SECONDARY_MARKET",
     "URL_STOCK_TO_MATURE",
 ]

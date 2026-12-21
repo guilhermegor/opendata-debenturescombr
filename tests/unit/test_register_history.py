@@ -1,0 +1,215 @@
+"""Unit tests for the SND per-asset history readers (fixture-backed, no network)."""
+
+from datetime import date
+from pathlib import Path
+import re
+
+import pandas as pd
+import pytest
+
+from opendata_debenturescombr._internal.config.contracts import CONTRACT_DEFAULTS
+from opendata_debenturescombr._internal.utils.register_history_frame import (
+    parse_defaults,
+)
+from opendata_debenturescombr.register_history import (
+    URL_DAILY_JOURNAL,
+    URL_DEFAULTS,
+    read_daily_journal,
+    read_defaults,
+    read_renegotiations,
+)
+
+
+PATH_FIXTURES = Path(__file__).parent.parent / "fixtures" / "register_history"
+DT_DAY = date(2026, 12, 21)
+DT_START = date(2000, 1, 1)
+BYTES_BODY_MARK = b'class="Tab10333333">'
+
+
+def _serve(str_name: str):
+    """Build a download stand-in that copies one fixture to the requested path.
+
+    Parameters
+    ----------
+    str_name : str
+        File name under ``tests/fixtures/register_history``.
+
+    Returns
+    -------
+    Callable
+        A function with the download seam's call shape.
+    """
+
+    def _fake(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+        path_dest.write_bytes((PATH_FIXTURES / str_name).read_bytes())
+        return path_dest
+
+    return _fake
+
+
+def _read(str_name: str, tmp_path: Path, str_reader: str = "defaults") -> pd.DataFrame:
+    """Read one fixture through the public function of ``str_reader``.
+
+    Parameters
+    ----------
+    str_name : str
+        Fixture file name.
+    tmp_path : pathlib.Path
+        Per-test cache directory.
+    str_reader : str
+        ``"defaults"`` or ``"renegotiations"``.
+
+    Returns
+    -------
+    pd.DataFrame
+        The parsed frame.
+    """
+    fn_read = {"defaults": read_defaults, "renegotiations": read_renegotiations}[str_reader]
+    return fn_read(
+        dt_start=DT_START,
+        dt_end=DT_DAY,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_serve(str_name),
+    )
+
+
+@pytest.fixture
+def df_defaults(tmp_path: Path) -> pd.DataFrame:
+    """Defaults read from the trimmed real page.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Per-test cache directory.
+
+    Returns
+    -------
+    pd.DataFrame
+        The parsed defaults.
+    """
+    return _read("inadimplencias_r.html", tmp_path)
+
+
+@pytest.fixture
+def df_renegotiations(tmp_path: Path) -> pd.DataFrame:
+    """Renegotiations read from the trimmed real page.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Per-test cache directory.
+
+    Returns
+    -------
+    pd.DataFrame
+        The parsed renegotiations.
+    """
+    return _read("repactuacoes_r.html", tmp_path, "renegotiations")
+
+
+@pytest.fixture
+def df_journal() -> pd.DataFrame:
+    """Journal read from the real export of one asset.
+
+    Returns
+    -------
+    pd.DataFrame
+        The parsed journal.
+    """
+    return read_daily_journal("SBSP13", fn_download=_serve("diario_e.txt"))
+
+
+def test_read_defaults_keeps_one_row_per_asset_line(df_defaults: pd.DataFrame) -> None:
+    """One row per asset line of the page body (the date-only rows are not assets)."""
+    bytes_body = (PATH_FIXTURES / "inadimplencias_r.html").read_bytes().split(BYTES_BODY_MARK)[1]
+    assert len(df_defaults) == bytes_body.count(b'<td width="13">')
+
+
+def test_read_defaults_carries_the_date_to_every_asset_under_it(df_defaults: pd.DataFrame) -> None:
+    """Two assets listed under 01/04/2001 both take that date."""
+    assert df_defaults["INFERIDO_DATA"].tolist().count(date(2001, 4, 1)) == 2
+
+
+def test_read_defaults_names_the_source_columns(df_defaults: pd.DataFrame) -> None:
+    """Columns are the source labels in UPPER_SNAKE, the unlabelled date inferred."""
+    assert list(df_defaults.columns[:4]) == [
+        "INFERIDO_DATA",
+        "ATIVO",
+        "MOTIVO",
+        "INFERIDO_CODIGO_DO_ATIVO",
+    ]
+
+
+def test_read_defaults_splits_the_code_after_the_last_dash(df_defaults: pd.DataFrame) -> None:
+    """``COMPANHIA LORENZ - LORZ12`` yields the code ``LORZ12``."""
+    assert df_defaults["INFERIDO_CODIGO_DO_ATIVO"].iloc[0] == "LORZ12"
+
+
+def test_read_defaults_stamps_the_query_url(df_defaults: pd.DataFrame) -> None:
+    """Every row carries the URL it was read from, query included."""
+    assert df_defaults["url"].str.startswith(URL_DEFAULTS + "?op_exc=True").all()
+
+
+def test_read_defaults_no_answer_page_is_an_empty_frame(tmp_path: Path) -> None:
+    """The source's "Não existe resposta" page reads as zero rows."""
+    assert _read("inadimplencias_r_vazio.html", tmp_path).empty
+
+
+def test_parse_defaults_rejects_a_changed_header() -> None:
+    """A page whose header labels differ from the contract raises."""
+    bytes_page = (PATH_FIXTURES / "inadimplencias_r.html").read_bytes().replace(b"Motivo", b"Razao")
+    with pytest.raises(ValueError, match="labels changed"):
+        parse_defaults(bytes_page, CONTRACT_DEFAULTS)
+
+
+def test_read_renegotiations_keeps_one_row_per_table_row(df_renegotiations: pd.DataFrame) -> None:
+    """One row per ``repactuacoes_d.aspx`` link of the page, the row's date cell."""
+    bytes_page = (PATH_FIXTURES / "repactuacoes_r.html").read_bytes()
+    assert len(df_renegotiations) == bytes_page.count(b"repactuacoes_d.aspx")
+
+
+def test_read_renegotiations_types_the_date(df_renegotiations: pd.DataFrame) -> None:
+    """The first renegotiation date is the page's ``01/02/2000``."""
+    assert df_renegotiations["DATA_DE_REPACTUACAO"].iloc[0] == date(2000, 2, 1)
+
+
+def test_read_renegotiations_keeps_the_resolution_text(df_renegotiations: pd.DataFrame) -> None:
+    """``DELIBERACAO`` keeps the source text, stripped."""
+    assert df_renegotiations["DELIBERACAO"].iloc[0] == "RCA - 13/01/2000"
+
+
+def test_read_renegotiations_collapses_the_padded_emitter(df_renegotiations: pd.DataFrame) -> None:
+    """The source pads emitter names with spaces; one space is kept."""
+    assert "WIEST S/A - WISA11" in df_renegotiations["ATIVO"].tolist()
+
+
+def test_read_daily_journal_returns_one_row_per_entry(df_journal: pd.DataFrame) -> None:
+    """One row per ``Data :`` block of the export."""
+    str_text = (PATH_FIXTURES / "diario_e.txt").read_bytes().decode("latin-1")
+    assert len(df_journal) == len(re.findall(r"^Data\s*:", str_text, re.MULTILINE))
+
+
+def test_read_daily_journal_repeats_the_asset_fields(df_journal: pd.DataFrame) -> None:
+    """The header fields (series, situation, calculation) repeat on every row."""
+    assert df_journal["SITUACAO"].unique().tolist() == ["Excluído - Desbloqueado"]
+
+
+def test_read_daily_journal_types_the_date(df_journal: pd.DataFrame) -> None:
+    """The first entry is dated 24/03/2003."""
+    assert df_journal["DATA"].iloc[0] == date(2003, 3, 24)
+
+
+def test_read_daily_journal_drops_the_wrapping_quotes(df_journal: pd.DataFrame) -> None:
+    """The source wraps the text in quotes; the cell holds the text only."""
+    assert df_journal["TEXTO"].iloc[0].startswith("CONFORME RCA DATADA DE 12/03/2003")
+
+
+def test_read_daily_journal_empty_body_is_an_empty_frame() -> None:
+    """Most assets answer with a zero-byte body, which reads as zero rows."""
+    assert read_daily_journal("PETR26", fn_download=_serve("diario_e_vazio.txt")).empty
+
+
+def test_read_daily_journal_stamps_the_asset_url(df_journal: pd.DataFrame) -> None:
+    """The provenance URL names the asset asked for."""
+    assert set(df_journal["url"]) == {f"{URL_DAILY_JOURNAL}?op_exc=&emissor=&ativo=SBSP13"}
