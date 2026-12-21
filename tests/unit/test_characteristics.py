@@ -1,0 +1,124 @@
+"""Unit tests for the SND debenture register reader (fixture-backed, no network)."""
+
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+import shutil
+
+import pandas as pd
+import pytest
+
+from opendata_debenturescombr._internal.config.contracts import CONTRACT_CHARACTERISTICS
+from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
+from opendata_debenturescombr.characteristics import URL_CHARACTERISTICS, read_characteristics
+
+
+PATH_FIXTURE = (
+    Path(__file__).parent.parent / "fixtures" / "characteristics" / "caracteristicas_e.txt"
+)
+DT_DAY = date(2026, 12, 21)
+
+
+def _fake_download(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Stand in for the HTTP seam by copying the trimmed real export.
+
+    Parameters
+    ----------
+    str_url : str
+        Ignored; the fixture is served whatever the URL.
+    path_dest : pathlib.Path
+        Where the cache layer wants the bytes.
+    int_timeout_s : int
+        Ignored.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``, now holding the fixture.
+    """
+    shutil.copy(PATH_FIXTURE, path_dest)
+    return path_dest
+
+
+@pytest.fixture
+def df_register(tmp_path: Path) -> pd.DataFrame:
+    """Read the fixture through the public function.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Per-test cache directory.
+
+    Returns
+    -------
+    pd.DataFrame
+        The parsed register.
+    """
+    return read_characteristics(
+        dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_fake_download
+    )
+
+
+def test_contract_matches_the_source_header() -> None:
+    """The pinned contract equals the header the real export carries (not hand-typed)."""
+    bytes_body = strip_preamble(PATH_FIXTURE.read_bytes(), str_first_label="Codigo do Ativo")
+    str_header = bytes_body.decode(STR_SND_ENCODING).splitlines()[0]
+    assert tuple(str_col.strip() for str_col in str_header.split("\t")) == (
+        CONTRACT_CHARACTERISTICS.tuple_required
+    )
+
+
+def test_read_characteristics_keeps_one_row_per_debenture(df_register: pd.DataFrame) -> None:
+    """One output row per data line of the export, codes in source order."""
+    bytes_body = strip_preamble(PATH_FIXTURE.read_bytes(), str_first_label="Codigo do Ativo")
+    list_lines = bytes_body.decode(STR_SND_ENCODING).splitlines()[1:]
+    assert df_register["CODIGO_DO_ATIVO"].tolist() == [
+        str_line.split("\t")[0].strip() for str_line in list_lines
+    ]
+
+
+def test_read_characteristics_names_the_repeated_currency_columns(
+    df_register: pd.DataFrame,
+) -> None:
+    """Each ``Unidade Monetaria`` is named after the nominal value it precedes."""
+    assert {
+        "UNIDADE_MONETARIA_VALOR_NOMINAL_NA_EMISSAO",
+        "UNIDADE_MONETARIA_VALOR_NOMINAL_ATUAL",
+    } <= set(df_register.columns)
+
+
+@pytest.mark.parametrize(
+    ("str_column", "type_expected"),
+    [
+        ("DATA_DE_VENCIMENTO", date),
+        ("VALOR_NOMINAL_ATUAL", Decimal),
+        ("CNPJ", str),
+    ],
+)
+def test_read_characteristics_types_the_cells(
+    df_register: pd.DataFrame, *, str_column: str, type_expected: type
+) -> None:
+    """Dates are ``date``, nominal values ``Decimal`` (never float), codes stay text."""
+    assert isinstance(df_register[str_column].iloc[0], type_expected)
+
+
+def test_read_characteristics_counts_are_nullable_integers(df_register: pd.DataFrame) -> None:
+    """Zero-padded counts become ``Int64``."""
+    assert str(df_register["QUANTIDADE_EMITIDA"].dtype) == "Int64"
+
+
+def test_read_characteristics_parses_the_decimal_comma(df_register: pd.DataFrame) -> None:
+    """``500,00025`` is read as the exact decimal it writes."""
+    assert df_register["VALOR_NOMINAL_ATUAL"].iloc[1] == Decimal("500.00025")
+
+
+def test_read_characteristics_turns_the_dash_placeholder_into_missing(
+    df_register: pd.DataFrame,
+) -> None:
+    """The source writes ``-`` for "not applicable"; it is missing, not text."""
+    assert df_register["IPO"].isna().all()
+
+
+def test_read_characteristics_stamps_the_source_url(df_register: pd.DataFrame) -> None:
+    """Every row carries the URL it came from."""
+    assert set(df_register["url"]) == {URL_CHARACTERISTICS}
