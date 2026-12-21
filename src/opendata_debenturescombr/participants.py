@@ -48,6 +48,7 @@ URL_COORDENADORES = _URL_BASE + "coordenadores_e.asp"
 URL_INSTITUICOES_DEPOSITARIAS = _URL_BASE + "instituicoesdepositarias_e.asp"
 
 
+@type_checker
 def _read_register(
     str_url: str,
     *,

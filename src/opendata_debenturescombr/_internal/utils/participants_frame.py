@@ -35,6 +35,7 @@ _DICT_KIND_BY_TABS = {1: "contact", 2: "asset"}
 _DICT_KIND_BY_TEXT = {True: "name", False: "blank"}
 
 
+@type_checker
 def _clean(str_cell: str) -> str:
     """Strip the padding blanks and the ``;`` wrapper of a cell.
 
@@ -51,6 +52,7 @@ def _clean(str_cell: str) -> str:
     return str_cell.strip().strip(";").strip()
 
 
+@type_checker
 def _kind(str_line: str) -> str:
     """Classify one line of the export by its tab count, then by whether it has text.
 
@@ -70,6 +72,7 @@ def _kind(str_line: str) -> str:
     )
 
 
+@type_checker
 def _parse_contact(str_line: str) -> dict[str, str | None]:
     r"""Read a contact line into ``{LABEL: value}`` with the labels the file carries.
 
@@ -99,6 +102,7 @@ def _parse_contact(str_line: str) -> dict[str, str | None]:
     return dict_fields
 
 
+@type_checker
 def _row(dict_state: dict, *, tuple_assets: tuple[str | None, ...]) -> dict[str, str | None]:
     """Build one output row from the current participant and one asset (or none).
 
@@ -121,6 +125,7 @@ def _row(dict_state: dict, *, tuple_assets: tuple[str | None, ...]) -> dict[str,
     return dict_row
 
 
+@type_checker
 def _flush(dict_state: dict) -> None:
     """Emit a row for the closing participant when it served no asset.
 
@@ -133,15 +138,18 @@ def _flush(dict_state: dict) -> None:
         dict_state["rows"].append(_row(dict_state, tuple_assets=(None, None, None)))
 
 
+@type_checker
 def _on_name(dict_state: dict, *, str_line: str) -> None:
     """Remember the latest name line: the contact line right below it claims it."""
     dict_state["name"] = _clean(str_line)
 
 
+@type_checker
 def _on_blank(dict_state: dict, *, str_line: str) -> None:
     """Ignore a blank line."""
 
 
+@type_checker
 def _on_contact(dict_state: dict, *, str_line: str) -> None:
     """Close the previous participant and open the one the contact line belongs to."""
     _flush(dict_state)
@@ -150,16 +158,19 @@ def _on_contact(dict_state: dict, *, str_line: str) -> None:
     dict_state["has_assets"] = False
 
 
+@type_checker
 def _add_asset(dict_state: dict, *, list_cells: list[str]) -> None:
     """Append the row of one asset served by the current participant."""
     dict_state["has_assets"] = True
     dict_state["rows"].append(_row(dict_state, tuple_assets=tuple(list_cells)))
 
 
+@type_checker
 def _skip_header(dict_state: dict, *, list_cells: list[str]) -> None:
     """Skip the ``Emissores / Ativos / Situação`` header row repeated in every block."""
 
 
+@type_checker
 def _on_asset(dict_state: dict, *, str_line: str) -> None:
     """Route an asset line to the header skipper or to the row builder."""
     list_cells = [_clean(str_cell) for str_cell in str_line.split("\t")]
