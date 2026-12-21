@@ -22,6 +22,34 @@ main()
 
 ---
 
+## Módulo: `characteristics`
+
+Lê o cadastro de debêntures do SND (exportação "Características" de
+<https://www.debentures.com.br>).
+
+### `read_characteristics(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Baixa a exportação do dia (com cache diário em `$XDG_CACHE_HOME/opendata-debenturescombr`),
+descarta o preâmbulo de texto livre, valida as 85 colunas da fonte e devolve uma linha por
+debênture. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`CODIGO_DO_ATIVO`, `EMPRESA`,
+`ISIN`, `DATA_DE_VENCIMENTO`, ...): datas como `date`, contagens como `Int64`, taxas e valores
+nominais como `Decimal`, seguidas das colunas de proveniência `url`, `updated_at`,
+`source_key`, `package_version`, `ingestion_run_id` e `content_hash`. O separador decimal
+segue a fonte em cada coluna: vírgula na maioria, ponto em
+`PERCENTUAL_MULTIPLICADOR_RENTABILIDADE` e `AMORTIZACAO_TAXA`; outro formato gera erro.
+
+```python
+from opendata_debenturescombr import read_characteristics
+
+df_debentures = read_characteristics()
+```
+
+### `URL_CHARACTERISTICS`
+
+A URL da exportação lida por `read_characteristics`, gravada na coluna `url` de cada linha.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:
