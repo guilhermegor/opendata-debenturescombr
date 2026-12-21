@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 import shutil
 
@@ -130,17 +131,40 @@ def test_read_characteristics_types_the_juros_prazo_as_integer(df_register: pd.D
     assert str(df_register["JUROS_CRITERIO_NOVO_PRAZO"].dtype) == "Int64"
 
 
+def _serve_text(str_url: str, *, path_dest: Path, int_timeout_s: int = 0, str_text: str) -> Path:
+    """Stand in for the download seam, writing ``str_text`` as the export.
+
+    Parameters
+    ----------
+    str_url : str
+        Ignored; the seam's URL argument.
+    path_dest : pathlib.Path
+        Where the export is written.
+    int_timeout_s : int
+        Ignored; the seam's timeout argument.
+    str_text : str
+        The export text, encoded as the source encodes it.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``.
+    """
+    path_dest.write_bytes(str_text.encode(STR_SND_ENCODING))
+    return path_dest
+
+
 def test_read_characteristics_rejects_a_dropped_currency_column(tmp_path: Path) -> None:
     """Losing one ``Unidade Monetaria`` must raise, not mis-name the survivor."""
     str_text = PATH_FIXTURE.read_bytes().decode(STR_SND_ENCODING)
     str_bad = str_text.replace("Unidade Monetaria", "Moeda", 1)
 
-    def _serve_bad(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
-        path_dest.write_bytes(str_bad.encode(STR_SND_ENCODING))
-        return path_dest
-
     with pytest.raises(ValueError, match="currency columns"):
-        read_characteristics(dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_serve_bad)
+        read_characteristics(
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_serve_text, str_text=str_bad),
+        )
 
 
 def test_read_characteristics_rejects_a_moved_currency_column(tmp_path: Path) -> None:
@@ -152,12 +176,12 @@ def test_read_characteristics_rejects_a_moved_currency_column(tmp_path: Path) ->
         1,
     )
 
-    def _serve_bad(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
-        path_dest.write_bytes(str_bad.encode(STR_SND_ENCODING))
-        return path_dest
-
     with pytest.raises(ValueError, match="currency columns"):
-        read_characteristics(dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_serve_bad)
+        read_characteristics(
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_serve_text, str_text=str_bad),
+        )
 
 
 def test_to_decimal_rejects_a_malformed_cell_as_value_error() -> None:
