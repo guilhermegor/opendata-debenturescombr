@@ -44,9 +44,16 @@ URL_CHARACTERISTICS = (
 )
 
 
-_SET_REPEATED_NEIGHBOURS = frozenset(
-    {"Unidade Monetaria", "Valor Nominal na Emissao", "Valor Nominal Atual"}
-)
+_STR_CURRENCY_LABEL = "Unidade Monetaria"
+
+
+def _currency_pairs(tuple_labels: tuple[str, ...]) -> tuple[str, ...]:
+    """Return the label right after each ``Unidade Monetaria`` (the value it qualifies)."""
+    return tuple(
+        str_next
+        for str_label, str_next in zip(tuple_labels, tuple_labels[1:], strict=False)
+        if str_label == _STR_CURRENCY_LABEL
+    )
 
 
 @type_checker
@@ -64,21 +71,15 @@ def _check_repeated_header(bytes_body: bytes) -> None:
     Raises
     ------
     ValueError
-        When the currency/nominal-value sequence differs from the pinned contract.
+        When a currency column no longer sits right before the nominal value it
+        qualifies in the pinned contract (dropped, moved or swapped).
     """
     list_labels = [
         str_label.strip()
         for str_label in bytes_body.decode(STR_SND_ENCODING).splitlines()[0].split("\t")
     ]
-    tuple_found = tuple(
-        str_label for str_label in list_labels if str_label in _SET_REPEATED_NEIGHBOURS
-    )
-    tuple_pinned = tuple(
-        str_label
-        for str_label in CONTRACT_CHARACTERISTICS.tuple_required
-        if str_label in _SET_REPEATED_NEIGHBOURS
-    )
-    if tuple_found != tuple_pinned:
+    tuple_found = _currency_pairs(tuple(list_labels))
+    if tuple_found != _currency_pairs(CONTRACT_CHARACTERISTICS.tuple_required):
         raise ValueError(f"SND header currency columns changed: {tuple_found}")
 
 

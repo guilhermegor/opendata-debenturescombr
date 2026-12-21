@@ -143,6 +143,23 @@ def test_read_characteristics_rejects_a_dropped_currency_column(tmp_path: Path) 
         read_characteristics(dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_serve_bad)
 
 
+def test_read_characteristics_rejects_a_moved_currency_column(tmp_path: Path) -> None:
+    """A ``Unidade Monetaria`` moved off its nominal value must raise, though none is lost."""
+    str_text = PATH_FIXTURE.read_bytes().decode(STR_SND_ENCODING)
+    str_bad = str_text.replace(
+        "Quantidade Permutada fora do SND\tUnidade Monetaria",
+        "Unidade Monetaria\tQuantidade Permutada fora do SND",
+        1,
+    )
+
+    def _serve_bad(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+        path_dest.write_bytes(str_bad.encode(STR_SND_ENCODING))
+        return path_dest
+
+    with pytest.raises(ValueError, match="currency columns"):
+        read_characteristics(dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_serve_bad)
+
+
 def test_to_decimal_rejects_a_malformed_cell_as_value_error() -> None:
     """``3,5%`` raises ``ValueError`` (not ``InvalidOperation``), as documented."""
     with pytest.raises(ValueError, match="malformed decimal"):
