@@ -42,30 +42,6 @@ URL_EVENTS_AGENDA = (
     "https://www.debentures.com.br/exploreosnd/consultaadados/eventosfinanceiros/agenda_e.asp"
 )
 
-_INT_TIMEOUT_S = 180
-
-
-@type_checker
-def _download_slowly(*, str_url: str, path_dest: Path) -> Path:
-    """Download with a read timeout that outlasts the server's report generation.
-
-    The export is built per request and takes about 40 s before the first byte, longer than
-    the shared seam's default timeout.
-
-    Parameters
-    ----------
-    str_url : str
-        The source URL.
-    path_dest : pathlib.Path
-        Where the bytes are written.
-
-    Returns
-    -------
-    pathlib.Path
-        ``path_dest``.
-    """
-    return download_file(str_url, path_dest=path_dest, int_timeout_s=_INT_TIMEOUT_S)
-
 
 @type_checker
 def read_events_agenda(
@@ -73,7 +49,7 @@ def read_events_agenda(
     dt_reference: date | None = None,
     path_cache_dir: Path | None = None,
     bool_use_cache: bool = True,
-    fn_download: DownloadFn = _download_slowly,
+    fn_download: DownloadFn = download_file,
 ) -> pd.DataFrame:
     """Read the SND financial-events agenda (Agenda de Eventos Financeiros).
 
