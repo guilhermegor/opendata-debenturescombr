@@ -131,6 +131,25 @@ df_offers = read_primary_offers(dt_start=date(2026, 12, 1), dt_end=date(2026, 12
 O modelo da URL da exportação lida por `read_primary_offers`, com os marcadores `{dt_start}` e
 `{dt_end}`; a URL efetiva fica na coluna `url` de cada linha.
 
+## Módulo: `historical_prices`
+
+Lê o PU histórico do SND (exportação "PU Histórico" de <https://www.debentures.com.br>).
+
+### `read_historical_prices`
+
+Baixa a exportação de preços unitários (PU) das debêntures e devolve uma linha por ativo e data,
+com as colunas de proveniência `url` e `updated_at`.
+
+```python
+from opendata_debenturescombr import read_historical_prices
+
+df_prices = read_historical_prices()
+```
+
+### `URL_HISTORICAL_PRICES`
+
+A URL da exportação lida por `read_historical_prices`, gravada na coluna `url` de cada linha.
+
 ---
 
 ## Adicionando novos módulos
