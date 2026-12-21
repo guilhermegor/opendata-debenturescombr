@@ -229,6 +229,16 @@ def test_programs_volume_is_an_exact_decimal(df_programs: pd.DataFrame) -> None:
     assert df_programs["VOLUME_TOTAL"].iloc[0] == Decimal(str_raw)
 
 
+def test_commission_thousands_grouped_volume_keeps_its_magnitude(
+    df_commission: pd.DataFrame,
+) -> None:
+    """``155.659,00`` is read as 155659.00: the dot is a thousands group, not a decimal mark."""
+    str_raw = _body_lines(PATH_COMMISSION, str_first_label=STR_FIRST_LABEL_COMMISSION)[-1][12]
+    assert df_commission["VOLUME_EM_MOEDA_DA_EMISSAO"].iloc[-1] == Decimal(
+        str_raw.replace(".", "").replace(",", ".")
+    )
+
+
 def test_programs_stamp_the_source_url(df_programs: pd.DataFrame) -> None:
     """Every row carries the URL it came from."""
     assert set(df_programs["url"]) == {URL_DISTRIBUTION_PROGRAMS}
