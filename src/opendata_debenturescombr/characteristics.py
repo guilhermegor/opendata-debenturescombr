@@ -90,7 +90,7 @@ def read_characteristics(
     bool_use_cache: bool = True,
     fn_download: DownloadFn = download_file,
 ) -> pd.DataFrame:
-    """Read the SND debenture register (características das emissões).
+    """Read the SND debenture register (the per-issue characteristics export).
 
     Source: https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/caracteristicas_e.asp
 
