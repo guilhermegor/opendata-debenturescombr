@@ -33,6 +33,7 @@ directory and the `pyproject.toml` placeholders via `envsubst`.
 ```
 src/<project_name>/
     __init__.py            # the public API surface (control it with __all__)
+    characteristics.py     # read_characteristics — the SND debenture register reader
     _internal/             # PRIVATE — ships in the wheel, but not a public API
         utils/             # vendored helpers (dtypes, tabular_reader, retry/, http_downloader,
                            #   text, br_identifiers, typing/)
