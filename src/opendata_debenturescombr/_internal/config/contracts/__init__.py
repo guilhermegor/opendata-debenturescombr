@@ -21,6 +21,10 @@ from opendata_debenturescombr._internal.config.contracts.characteristics import 
     STR_FIRST_LABEL,
 )
 from opendata_debenturescombr._internal.config.contracts.example_source import EXAMPLE_SOURCE
+from opendata_debenturescombr._internal.config.contracts.historical_prices import (
+    CONTRACT_HISTORICAL_PRICES,
+    STR_FIRST_LABEL_HISTORICAL_PRICES,
+)
 from opendata_debenturescombr._internal.config.contracts.primary_offers import (
     CONTRACT_PRIMARY_OFFERS,
     STR_FIRST_LABEL_PRIMARY_OFFERS,
@@ -38,6 +42,7 @@ from opendata_debenturescombr._internal.utils.tabular_reader import (
 
 __all__ = [
     "CONTRACT_CHARACTERISTICS",
+    "CONTRACT_HISTORICAL_PRICES",
     "CONTRACT_PRIMARY_OFFERS",
     "CONTRACT_SECONDARY_MARKET",
     "ContractError",
@@ -45,6 +50,7 @@ __all__ = [
     "FileContract",
     "find_file_problems",
     "STR_FIRST_LABEL",
+    "STR_FIRST_LABEL_HISTORICAL_PRICES",
     "STR_FIRST_LABEL_PRIMARY_OFFERS",
     "STR_FIRST_LABEL_SECONDARY_MARKET",
 ]
