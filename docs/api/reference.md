@@ -62,8 +62,9 @@ df_todas = pd.concat([df_publicas, df_privadas], ignore_index=True)
 **Aviso da fonte.** A própria exportação abre com a linha "PARA CONSULTAR CARACTERISTICAS E
 DOCUMENTOS DE DEBENTURES, ACESSE DATA.ANBIMA.COM.BR. EM CASO DE DUVIDAS, ENTRE EM CONTATO VIA
 FALE CONOSCO.". Mesmo assim, o cadastro do SND ainda é servido por essa exportação: em
-21/12/2026 ela devolveu 10.160 linhas públicas e 953 privadas. Se a fonte for descontinuada, o
-pacote mantém o leitor, com um aviso de isenção e um alerta em tempo de execução.
+21/12/2026 ela devolveu 10.160 linhas públicas e 953 privadas. Está previsto que, se a fonte for
+descontinuada, o leitor continue no pacote, com um aviso na documentação e um alerta em tempo de
+execução; hoje nada disso é emitido.
 
 ### `URL_CHARACTERISTICS`
 
