@@ -42,6 +42,7 @@ def _to_integer(ser_text: pd.Series) -> pd.Series:
     return pd.to_numeric(ser_text, errors="raise").astype("Int64")
 
 
+@type_checker
 def _decimal_or_raise(str_value: str) -> Decimal:
     """Parse one decimal-comma cell, turning ``InvalidOperation`` into ``ValueError``."""
     try:
