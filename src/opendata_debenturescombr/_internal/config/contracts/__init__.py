@@ -33,6 +33,6 @@ __all__ = [
     "ContractError",
     "EXAMPLE_SOURCE",
     "FileContract",
-    "STR_FIRST_LABEL",
     "find_file_problems",
+    "STR_FIRST_LABEL",
 ]

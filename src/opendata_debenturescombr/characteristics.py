@@ -11,7 +11,9 @@ data.anbima.com.br; the register itself is still served in full.
 from __future__ import annotations
 
 from datetime import date
+import hashlib
 from pathlib import Path
+import tempfile
 
 import pandas as pd
 
@@ -28,7 +30,6 @@ from opendata_debenturescombr._internal.utils.daily_cache import (
 )
 from opendata_debenturescombr._internal.utils.http_downloader import DownloadFn, download_file
 from opendata_debenturescombr._internal.utils.provenance import (
-    hash_artifact,
     resolve_package_version,
     stamp_provenance,
 )
@@ -41,6 +42,44 @@ URL_CHARACTERISTICS = (
     "https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/"
     "caracteristicas_e.asp"
 )
+
+
+_SET_REPEATED_NEIGHBOURS = frozenset(
+    {"Unidade Monetaria", "Valor Nominal na Emissao", "Valor Nominal Atual"}
+)
+
+
+@type_checker
+def _check_repeated_header(bytes_body: bytes) -> None:
+    """Raise when the repeated ``Unidade Monetaria`` columns lost count or pairing.
+
+    pandas renames the repeats before the contract sees them, so a dropped currency column
+    would otherwise leave the survivor named after the wrong nominal value.
+
+    Parameters
+    ----------
+    bytes_body : bytes
+        The export from its header row on.
+
+    Raises
+    ------
+    ValueError
+        When the currency/nominal-value sequence differs from the pinned contract.
+    """
+    list_labels = [
+        str_label.strip()
+        for str_label in bytes_body.decode(STR_SND_ENCODING).splitlines()[0].split("\t")
+    ]
+    tuple_found = tuple(
+        str_label for str_label in list_labels if str_label in _SET_REPEATED_NEIGHBOURS
+    )
+    tuple_pinned = tuple(
+        str_label
+        for str_label in CONTRACT_CHARACTERISTICS.tuple_required
+        if str_label in _SET_REPEATED_NEIGHBOURS
+    )
+    if tuple_found != tuple_pinned:
+        raise ValueError(f"SND header currency columns changed: {tuple_found}")
 
 
 @type_checker
@@ -88,22 +127,24 @@ def read_characteristics(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    path_body = path_export.with_suffix(".body.csv")
-    path_body.write_bytes(
-        strip_preamble(path_export.read_bytes(), str_first_label=STR_FIRST_LABEL)
-    )
-    df_raw = read_table(
-        path_body,
-        str_sheet="",
-        dict_dtypes=dict.fromkeys(CONTRACT_CHARACTERISTICS.tuple_required, "str"),
-        cls_contract=CONTRACT_CHARACTERISTICS,
-        str_csv_sep="\t",
-        str_encoding=STR_SND_ENCODING,
-    )
+    bytes_export = path_export.read_bytes()
+    bytes_body = strip_preamble(bytes_export, str_first_label=STR_FIRST_LABEL)
+    _check_repeated_header(bytes_body)
+    with tempfile.TemporaryDirectory() as str_tmp:
+        path_body = Path(str_tmp) / "body.csv"
+        path_body.write_bytes(bytes_body)
+        df_raw = read_table(
+            path_body,
+            str_sheet="",
+            dict_dtypes=dict.fromkeys(CONTRACT_CHARACTERISTICS.tuple_required, "str"),
+            cls_contract=CONTRACT_CHARACTERISTICS,
+            str_csv_sep="\t",
+            str_encoding=STR_SND_ENCODING,
+        )
     return stamp_provenance(
         normalise_characteristics(df_raw),
         str_url=URL_CHARACTERISTICS,
         cls_contract=CONTRACT_CHARACTERISTICS,
-        str_content_hash=hash_artifact(path_export),
+        str_content_hash=hashlib.sha256(bytes_export).hexdigest(),
         str_package_version=resolve_package_version("opendata-debenturescombr"),
     )

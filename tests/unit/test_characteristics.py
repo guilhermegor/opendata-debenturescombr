@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 from opendata_debenturescombr._internal.config.contracts import CONTRACT_CHARACTERISTICS
+from opendata_debenturescombr._internal.utils.characteristics_frame import _to_decimal
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr.characteristics import URL_CHARACTERISTICS, read_characteristics
 
@@ -122,3 +123,27 @@ def test_read_characteristics_turns_the_dash_placeholder_into_missing(
 def test_read_characteristics_stamps_the_source_url(df_register: pd.DataFrame) -> None:
     """Every row carries the URL it came from."""
     assert set(df_register["url"]) == {URL_CHARACTERISTICS}
+
+
+def test_read_characteristics_types_the_juros_prazo_as_integer(df_register: pd.DataFrame) -> None:
+    """``Juros Criterio Novo - Prazo`` ("252") is a day count, like its premium sibling."""
+    assert str(df_register["JUROS_CRITERIO_NOVO_PRAZO"].dtype) == "Int64"
+
+
+def test_read_characteristics_rejects_a_dropped_currency_column(tmp_path: Path) -> None:
+    """Losing one ``Unidade Monetaria`` must raise, not mis-name the survivor."""
+    str_text = PATH_FIXTURE.read_bytes().decode(STR_SND_ENCODING)
+    str_bad = str_text.replace("Unidade Monetaria", "Moeda", 1)
+
+    def _serve_bad(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+        path_dest.write_bytes(str_bad.encode(STR_SND_ENCODING))
+        return path_dest
+
+    with pytest.raises(ValueError, match="currency columns"):
+        read_characteristics(dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_serve_bad)
+
+
+def test_to_decimal_rejects_a_malformed_cell_as_value_error() -> None:
+    """``3,5%`` raises ``ValueError`` (not ``InvalidOperation``), as documented."""
+    with pytest.raises(ValueError, match="malformed decimal"):
+        _to_decimal(pd.Series(["3,5%"], dtype="string"))

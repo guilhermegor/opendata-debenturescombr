@@ -13,8 +13,8 @@ except PackageNotFoundError:  # pragma: no cover - source tree without an instal
 
 
 __all__ = [
-    "URL_CHARACTERISTICS",
     "__version__",
     "main",
     "read_characteristics",
+    "URL_CHARACTERISTICS",
 ]
