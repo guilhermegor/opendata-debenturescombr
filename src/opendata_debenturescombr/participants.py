@@ -26,8 +26,7 @@ from opendata_debenturescombr._internal.utils.daily_cache import (
 )
 from opendata_debenturescombr._internal.utils.http_downloader import DownloadFn, download_file
 from opendata_debenturescombr._internal.utils.participants_frame import (
-    TUPLE_PARTICIPANT_COLUMNS,
-    parse_participants,
+    build_participants_frame,
 )
 from opendata_debenturescombr._internal.utils.provenance import (
     hash_artifact,
@@ -89,9 +88,9 @@ def _read_register(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    list_rows = parse_participants(path_export.read_bytes().decode(STR_SND_ENCODING))
+    df_rows = build_participants_frame(path_export.read_bytes().decode(STR_SND_ENCODING))
     return stamp_provenance(
-        pd.DataFrame(list_rows, columns=list(TUPLE_PARTICIPANT_COLUMNS), dtype="string"),
+        df_rows,
         str_url=str_url,
         cls_contract=cls_contract,
         str_content_hash=hash_artifact(path_export),

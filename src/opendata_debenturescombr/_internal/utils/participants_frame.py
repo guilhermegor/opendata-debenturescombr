@@ -22,8 +22,23 @@ Evidence for the columns, from the files measured on 2026-12-21:
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
+import pandas as pd
+
 from opendata_debenturescombr._internal.utils.snd_export import upper_snake
-from opendata_debenturescombr._internal.utils.typing import type_checker
+from opendata_debenturescombr._internal.utils.typing import TypeChecker, type_checker
+
+
+@dataclass
+class _State(metaclass=TypeChecker):
+    """Parser state: the latest name line, the open participant and the rows so far."""
+
+    str_name: str | None = None
+    str_participant: str | None = None
+    dict_contact: dict[str, str | None] = field(default_factory=dict)
+    bool_has_assets: bool = False
+    list_rows: list[dict[str, str | None]] = field(default_factory=list)
 
 
 STR_PARTICIPANT = "INFERIDO_PARTICIPANTE"
@@ -92,7 +107,7 @@ def _parse_contact(str_line: str) -> dict[str, str | None]:
         When the line carries a label other than the known ones: the layout changed and the
         read must not guess.
     """
-    dict_fields = {
+    dict_fields: dict[str, str | None] = {
         upper_snake(str_label): _clean(str_value)
         for str_label, _, str_value in (_clean(c).partition(":") for c in str_line.split("\t"))
     }
@@ -103,12 +118,12 @@ def _parse_contact(str_line: str) -> dict[str, str | None]:
 
 
 @type_checker
-def _row(dict_state: dict, *, tuple_assets: tuple[str | None, ...]) -> dict[str, str | None]:
+def _row(cls_state: _State, *, tuple_assets: tuple[str | None, ...]) -> dict[str, str | None]:
     """Build one output row from the current participant and one asset (or none).
 
     Parameters
     ----------
-    dict_state : dict
+    cls_state : _State
         The parser state (current participant and contact).
     tuple_assets : tuple
         Issuer, asset code and status; ``None`` cells for a participant with no assets.
@@ -118,65 +133,65 @@ def _row(dict_state: dict, *, tuple_assets: tuple[str | None, ...]) -> dict[str,
     dict
         One value per column of ``TUPLE_PARTICIPANT_COLUMNS``.
     """
-    dict_row = dict.fromkeys(TUPLE_PARTICIPANT_COLUMNS)
-    dict_row[STR_PARTICIPANT] = dict_state["participant"]
-    dict_row.update(dict_state["contact"])
+    dict_row: dict[str, str | None] = dict.fromkeys(TUPLE_PARTICIPANT_COLUMNS)
+    dict_row[STR_PARTICIPANT] = cls_state.str_participant
+    dict_row.update(cls_state.dict_contact)
     dict_row.update(zip(TUPLE_ASSET_COLUMNS, tuple_assets, strict=True))
     return dict_row
 
 
 @type_checker
-def _flush(dict_state: dict) -> None:
+def _flush(cls_state: _State) -> None:
     """Emit a row for the closing participant when it served no asset.
 
     Parameters
     ----------
-    dict_state : dict
+    cls_state : _State
         The parser state, updated in place.
     """
-    if dict_state["participant"] is not None and not dict_state["has_assets"]:
-        dict_state["rows"].append(_row(dict_state, tuple_assets=(None, None, None)))
+    if cls_state.str_participant is not None and not cls_state.bool_has_assets:
+        cls_state.list_rows.append(_row(cls_state, tuple_assets=(None, None, None)))
 
 
 @type_checker
-def _on_name(dict_state: dict, *, str_line: str) -> None:
+def _on_name(cls_state: _State, *, str_line: str) -> None:
     """Remember the latest name line: the contact line right below it claims it."""
-    dict_state["name"] = _clean(str_line)
+    cls_state.str_name = _clean(str_line)
 
 
 @type_checker
-def _on_blank(dict_state: dict, *, str_line: str) -> None:
+def _on_blank(cls_state: _State, *, str_line: str) -> None:
     """Ignore a blank line."""
 
 
 @type_checker
-def _on_contact(dict_state: dict, *, str_line: str) -> None:
+def _on_contact(cls_state: _State, *, str_line: str) -> None:
     """Close the previous participant and open the one the contact line belongs to."""
-    _flush(dict_state)
-    dict_state["participant"] = dict_state["name"]
-    dict_state["contact"] = _parse_contact(str_line)
-    dict_state["has_assets"] = False
+    _flush(cls_state)
+    cls_state.str_participant = cls_state.str_name
+    cls_state.dict_contact = _parse_contact(str_line)
+    cls_state.bool_has_assets = False
 
 
 @type_checker
-def _add_asset(dict_state: dict, *, list_cells: list[str]) -> None:
+def _add_asset(cls_state: _State, *, list_cells: list[str]) -> None:
     """Append the row of one asset served by the current participant."""
-    dict_state["has_assets"] = True
-    dict_state["rows"].append(_row(dict_state, tuple_assets=tuple(list_cells)))
+    cls_state.bool_has_assets = True
+    cls_state.list_rows.append(_row(cls_state, tuple_assets=tuple(list_cells)))
 
 
 @type_checker
-def _skip_header(dict_state: dict, *, list_cells: list[str]) -> None:
+def _skip_header(cls_state: _State, *, list_cells: list[str]) -> None:
     """Skip the ``Emissores / Ativos / Situação`` header row repeated in every block."""
 
 
 @type_checker
-def _on_asset(dict_state: dict, *, str_line: str) -> None:
+def _on_asset(cls_state: _State, *, str_line: str) -> None:
     """Route an asset line to the header skipper or to the row builder."""
     list_cells = [_clean(str_cell) for str_cell in str_line.split("\t")]
     dict_route = {True: _skip_header, False: _add_asset}
     dict_route[upper_snake(list_cells[0]) == TUPLE_ASSET_COLUMNS[0]](
-        dict_state, list_cells=list_cells
+        cls_state, list_cells=list_cells
     )
 
 
@@ -206,14 +221,27 @@ def parse_participants(str_text: str) -> list[dict[str, str | None]]:
     list of dict
         Rows keyed by ``TUPLE_PARTICIPANT_COLUMNS``.
     """
-    dict_state: dict = {
-        "name": None,
-        "participant": None,
-        "contact": {},
-        "has_assets": False,
-        "rows": [],
-    }
+    cls_state = _State()
     for str_line in str_text.splitlines():
-        _DICT_HANDLERS[_kind(str_line)](dict_state, str_line=str_line)
-    _flush(dict_state)
-    return dict_state["rows"]
+        _DICT_HANDLERS[_kind(str_line)](cls_state, str_line=str_line)
+    _flush(cls_state)
+    return cls_state.list_rows
+
+
+@type_checker
+def build_participants_frame(str_text: str) -> pd.DataFrame:
+    """Parse a participant export into a text-typed frame, one row per participant-asset pair.
+
+    Parameters
+    ----------
+    str_text : str
+        The decoded export.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns ``TUPLE_PARTICIPANT_COLUMNS``, all nullable ``string``.
+    """
+    return pd.DataFrame(
+        parse_participants(str_text), columns=list(TUPLE_PARTICIPANT_COLUMNS), dtype="string"
+    )

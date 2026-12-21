@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from datetime import date
+from functools import partial
 from pathlib import Path
 import shutil
 
@@ -41,6 +42,31 @@ def _text(str_name: str) -> str:
     return (PATH_FIXTURES / str_name).read_bytes().decode("latin-1")
 
 
+def _serve_fixture(
+    str_url: str, *, path_dest: Path, int_timeout_s: int = 0, str_name: str
+) -> Path:
+    """Stand in for the download seam by copying a trimmed real export.
+
+    Parameters
+    ----------
+    str_url : str
+        Ignored; the seam's URL argument.
+    path_dest : pathlib.Path
+        Where the cache layer wants the bytes.
+    int_timeout_s : int
+        Ignored; the seam's timeout argument.
+    str_name : str
+        Fixture file name.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``, now holding the fixture.
+    """
+    shutil.copy(PATH_FIXTURES / str_name, path_dest)
+    return path_dest
+
+
 def _reader(
     fn_read: Callable[..., pd.DataFrame], *, str_name: str, tmp_path: Path
 ) -> pd.DataFrame:
@@ -60,12 +86,11 @@ def _reader(
     pd.DataFrame
         The parsed register.
     """
-
-    def _fake(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
-        shutil.copy(PATH_FIXTURES / str_name, path_dest)
-        return path_dest
-
-    return fn_read(dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_fake)
+    return fn_read(
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_serve_fixture, str_name=str_name),
+    )
 
 
 @pytest.fixture
