@@ -15,6 +15,7 @@ from __future__ import annotations
 from datetime import date
 import hashlib
 from pathlib import Path
+import re
 import tempfile
 from urllib.parse import urlencode
 
@@ -55,6 +56,23 @@ URL_DAILY_JOURNAL = (
     "https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/diario_e.asp"
 )
 _STR_DATE_FORMAT = "%d/%m/%Y"
+_RE_ASSET_CODE: re.Pattern[str] = re.compile(r"[A-Za-z0-9]+")
+
+
+@type_checker
+def _check_asset_code(str_asset_code: str, *, bool_allow_empty: bool) -> None:
+    """Raise unless the code is a plain SND code (or empty, where empty means all assets).
+
+    The code reaches the URL query and the cache file name, so anything else (``../../x``)
+    could write outside the cache directory.
+
+    Raises
+    ------
+    ValueError
+        When the value is not alphanumeric.
+    """
+    if not (_RE_ASSET_CODE.fullmatch(str_asset_code) or (bool_allow_empty and not str_asset_code)):
+        raise ValueError(f"invalid asset code: {str_asset_code!r}")
 
 
 @type_checker
@@ -98,6 +116,7 @@ def _history_url(
     str_base: str, *, dt_start: date, dt_end: date, str_asset_code: str, str_op_exc: str
 ) -> str:
     """Build the query URL of a history page (dates ``dd/mm/yyyy``, slashes kept)."""
+    _check_asset_code(str_asset_code, bool_allow_empty=True)
     str_query = urlencode(
         {
             "op_exc": str_op_exc,
@@ -160,7 +179,8 @@ def read_defaults(
     Raises
     ------
     ValueError
-        When the page layout differs from the pinned contract.
+        When ``str_asset_code`` is not alphanumeric or the page layout differs from the
+        pinned contract.
     """
     str_url = _history_url(
         URL_DEFAULTS,
@@ -230,7 +250,8 @@ def read_renegotiations(
     Raises
     ------
     ValueError
-        When the page layout differs from the pinned contract.
+        When ``str_asset_code`` is not alphanumeric or the page layout differs from the
+        pinned contract.
     """
     str_url = _history_url(
         URL_RENEGOTIATIONS,
@@ -283,8 +304,10 @@ def read_daily_journal(
     Raises
     ------
     ValueError
-        When the export layout differs from the pinned contract.
+        When ``str_asset_code`` is empty or not alphanumeric, or the export layout differs
+        from the pinned contract.
     """
+    _check_asset_code(str_asset_code, bool_allow_empty=False)
     str_query = urlencode({"op_exc": "", "emissor": "", "ativo": str_asset_code})
     str_url = f"{URL_DAILY_JOURNAL}?{str_query}"
     with tempfile.TemporaryDirectory() as str_tmp:

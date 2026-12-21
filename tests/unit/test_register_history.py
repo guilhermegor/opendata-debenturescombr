@@ -51,6 +51,26 @@ def _copy_fixture(str_url: str, *, str_name: str, path_dest: Path, int_timeout_s
     return path_dest
 
 
+def _forbidden_download(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Fail the test, with an error other than ``ValueError``, if the seam is reached.
+
+    Parameters
+    ----------
+    str_url : str
+        The URL that should never be fetched.
+    path_dest : pathlib.Path
+        Ignored.
+    int_timeout_s : int
+        Ignored.
+
+    Raises
+    ------
+    OSError
+        Always.
+    """
+    raise OSError(f"download must not run for {str_url!r}")
+
+
 def _read(str_name: str, *, tmp_path: Path, fn_read: Callable[..., pd.DataFrame]) -> pd.DataFrame:
     """Read one fixture through a public history reader.
 
@@ -221,3 +241,19 @@ def test_read_daily_journal_empty_body_is_an_empty_frame() -> None:
 def test_read_daily_journal_stamps_the_asset_url(df_journal: pd.DataFrame) -> None:
     """The provenance URL names the asset asked for."""
     assert set(df_journal["url"]) == {f"{URL_DAILY_JOURNAL}?op_exc=&emissor=&ativo=SBSP13"}
+
+
+@pytest.mark.parametrize(
+    "fn_read",
+    [
+        partial(read_defaults, dt_start=DT_START, dt_end=DT_DAY),
+        partial(read_renegotiations, dt_start=DT_START, dt_end=DT_DAY),
+        read_daily_journal,
+    ],
+)
+def test_read_rejects_a_path_like_asset_code_before_any_download(
+    *, fn_read: Callable[..., pd.DataFrame]
+) -> None:
+    """``../../x`` raises ``ValueError``; reaching the download seam would raise ``OSError``."""
+    with pytest.raises(ValueError, match=re.escape("../../x")):
+        fn_read(str_asset_code="../../x", fn_download=_forbidden_download)
