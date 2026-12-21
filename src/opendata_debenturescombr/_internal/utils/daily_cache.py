@@ -62,6 +62,35 @@ else:
         from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
+_APP_CACHE_DIRNAME = "opendata-debenturescombr"
+
+
+@type_checker
+def resolve_cache_dir(path_cache_dir: Path | None) -> Path:
+    """Return the caller's cache directory, or the per-user default.
+
+    The default is ``$XDG_CACHE_HOME/opendata-debenturescombr``, else
+    ``~/.cache/opendata-debenturescombr``. It is never a fixed path under the shared temp
+    directory: another account on the host could create it first and plant files under the
+    predictable cache names, which a read would then serve as hits.
+
+    Parameters
+    ----------
+    path_cache_dir : pathlib.Path or None
+        Directory chosen by the caller; ``None`` selects the per-user default.
+
+    Returns
+    -------
+    pathlib.Path
+        The directory the daily cache uses.
+    """
+    if path_cache_dir is not None:
+        return path_cache_dir
+    str_xdg = os.environ.get("XDG_CACHE_HOME", "")
+    path_base = Path(str_xdg) if str_xdg else Path.home() / ".cache"
+    return path_base / _APP_CACHE_DIRNAME
+
+
 @type_checker
 def _is_usable_cache_entry(path_cached: Path) -> bool:
     """Return whether a cached artifact may be served as a hit.

@@ -16,6 +16,10 @@ delete the example once your own contracts exist.
 
 from __future__ import annotations
 
+from opendata_debenturescombr._internal.config.contracts.characteristics import (
+    CONTRACT_CHARACTERISTICS,
+    STR_FIRST_LABEL,
+)
 from opendata_debenturescombr._internal.config.contracts.example_source import EXAMPLE_SOURCE
 from opendata_debenturescombr._internal.utils.tabular_reader import (
     ContractError,
@@ -25,8 +29,10 @@ from opendata_debenturescombr._internal.utils.tabular_reader import (
 
 
 __all__ = [
+    "CONTRACT_CHARACTERISTICS",
     "ContractError",
     "EXAMPLE_SOURCE",
     "FileContract",
     "find_file_problems",
+    "STR_FIRST_LABEL",
 ]
