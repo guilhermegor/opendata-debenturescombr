@@ -344,7 +344,7 @@ texto livre, valida as 15 colunas da fonte e devolve uma linha por ativo. `bool_
 lê só os ativos excluídos, `False` só os registrados e `None` não filtra; as datas filtram o
 registro na CVM. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`EMISSOR`, `ATIVO`,
 `DATA_DE_VENCIMENTO`, `PRAZO_EM_ANOS_DE_VENCIMENTO`, ...): datas como `date`, prazos em anos
-como `Decimal` e `-` como nulo, seguidas das colunas de proveniência `url` e `updated_at`. As
+como `Decimal`; `-` e `Indeterminada` (debênture perpétua, sem vencimento) viram nulo, e qualquer outro texto fora do formato de data levanta `ValueError`, seguidas das colunas de proveniência `url` e `updated_at`. As
 duas médias do preâmbulo são deriváveis das linhas e não são devolvidas.
 
 ```python

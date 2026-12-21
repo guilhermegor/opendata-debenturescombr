@@ -2,7 +2,8 @@
 
 Every column is renamed from the source label to UPPER_SNAKE (``snd_export.upper_snake``).
 Dates are ``dd/mm/yyyy``; the two term columns are years with a decimal comma (``Decimal``,
-never ``float``). Blank cells and the ``-`` placeholder are missing.
+never ``float``). Blank cells, the ``-`` placeholder and, in a date column, the text
+``Indeterminada`` (a perpetual debenture has no maturity) are missing.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from opendata_debenturescombr._internal.utils.snd_export import upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
+STR_PERPETUAL = "Indeterminada"
 TUPLE_AVERAGE_TERM_DATE_COLS = (
     "DATA_DE_REGISTRO_CVM",
     "DATA_DE_EMISSAO",
@@ -62,7 +64,13 @@ def _keep(ser_text: pd.Series) -> pd.Series:
     return ser_text
 
 
+@type_checker
+def _to_term_date(ser_text: pd.Series) -> pd.Series:
+    """Parse ``dd/mm/yyyy`` text to ``date``; ``Indeterminada`` (perpetual) is missing."""
+    return _to_date(ser_text.mask(ser_text == STR_PERPETUAL, pd.NA))
+
+
 _DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
-    **dict.fromkeys(TUPLE_AVERAGE_TERM_DATE_COLS, _to_date),
+    **dict.fromkeys(TUPLE_AVERAGE_TERM_DATE_COLS, _to_term_date),
     **dict.fromkeys(TUPLE_AVERAGE_TERM_DECIMAL_COLS, _to_decimal),
 }

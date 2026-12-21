@@ -132,6 +132,36 @@ def test_read_average_term_stamps_the_url_with_the_filters(tmp_path: Path) -> No
     )
 
 
+def _serve_other_text_in_a_date(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Serve the fixture with a non-date text where ``Indeterminada`` stood."""
+    path_dest.write_bytes(PATH_FIXTURE.read_bytes().replace(b"Indeterminada", b"Perpetua", 1))
+    return path_dest
+
+
+def test_read_average_term_reads_a_perpetual_maturity_as_missing(df_term: pd.DataFrame) -> None:
+    """``Indeterminada`` in the maturity column is missing, not a date that fails to parse."""
+    list_rows = _fixture_lines()[1:]
+    int_row = next(i for i, list_row in enumerate(list_rows) if list_row[5] == "Indeterminada")
+    assert pd.isna(df_term["DATA_DE_VENCIMENTO"].iloc[int_row])
+
+
+def test_read_average_term_reads_a_dash_registration_date_as_missing(
+    df_term: pd.DataFrame,
+) -> None:
+    """The source writes ``-`` when a debenture has no CVM registration date."""
+    list_rows = _fixture_lines()[1:]
+    int_row = next(i for i, list_row in enumerate(list_rows) if list_row[2] == "-")
+    assert pd.isna(df_term["DATA_DE_REGISTRO_CVM"].iloc[int_row])
+
+
+def test_read_average_term_rejects_other_text_in_a_date_column(tmp_path: Path) -> None:
+    """Only ``Indeterminada`` is excused; any other non-date text still raises."""
+    with pytest.raises(ValueError, match="Perpetua"):
+        read_average_term(
+            dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_serve_other_text_in_a_date
+        )
+
+
 def test_read_average_term_rejects_a_missing_header(tmp_path: Path) -> None:
     """An export without the ``Emissor`` header row raises instead of guessing."""
     with pytest.raises(ValueError, match="header row"):

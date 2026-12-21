@@ -110,7 +110,8 @@ def read_average_term(
     pd.DataFrame
         One row per asset, columns named after the source labels in UPPER_SNAKE (``EMISSOR``,
         ``ATIVO``, ``DATA_DE_VENCIMENTO``, ``PRAZO_EM_ANOS_DE_VENCIMENTO``, ...), dates as
-        ``date``, terms in years as ``Decimal``, then the provenance columns.
+        ``date`` (``Indeterminada``, a perpetual debenture's maturity, is missing), terms in years
+        as ``Decimal``, then the provenance columns.
 
     Raises
     ------
