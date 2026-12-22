@@ -111,8 +111,14 @@ def read_primary_offers(
         str_csv_sep="\t",
         str_encoding=STR_SND_ENCODING,
     )
+    try:
+        df_typed = normalise_primary_offers(df_raw)
+    except ValueError:
+        # A bad export must not stay cached: every retry that day would re-read and re-raise it.
+        path_export.unlink(missing_ok=True)
+        raise
     return stamp_provenance(
-        normalise_primary_offers(df_raw),
+        df_typed,
         str_url=str_url,
         cls_contract=CONTRACT_PRIMARY_OFFERS,
         str_content_hash=hash_artifact(path_export),

@@ -279,6 +279,26 @@ def test_read_primary_offers_refuses_an_export_without_the_total_line(tmp_path: 
         )
 
 
+def test_read_primary_offers_does_not_cache_a_refused_export(tmp_path: Path) -> None:
+    """A truncated download is evicted, so the retry on the same day fetches a good file."""
+    with pytest.raises(ValueError, match="Volume Total"):
+        read_primary_offers(
+            dt_start=DT_START,
+            dt_end=DT_END,
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=_download_truncated,
+        )
+    df_retry = read_primary_offers(
+        dt_start=DT_START,
+        dt_end=DT_END,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_fake_download,
+    )
+    assert len(df_retry) > 0
+
+
 def test_read_primary_offers_empty_period_keeps_the_typed_dtypes(tmp_path: Path) -> None:
     """A period without offers is a zero-row frame; the date column is typed like a full one."""
     df_empty = read_primary_offers(
