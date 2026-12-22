@@ -78,7 +78,9 @@ def normalise_primary_offers(df_raw: pd.DataFrame) -> pd.DataFrame:
     -------
     pd.DataFrame
         One row per issued debenture: dates as ``date``, volume as ``Decimal``, every other
-        column as stripped text; missing cells are ``NA``.
+        column as stripped text; missing cells are ``NA``. The frame is built column by
+        column because ``DataFrame.apply`` returns a zero-row frame unchanged, which would
+        leave an empty period with raw text dtypes.
 
     Raises
     ------
@@ -92,8 +94,6 @@ def normalise_primary_offers(df_raw: pd.DataFrame) -> pd.DataFrame:
         .apply(_clean_text)
     )
     df_rows = _drop_total_line(df_text)
-    # Built column by column: DataFrame.apply returns a zero-row frame unchanged, which would
-    # leave an empty period with raw text dtypes.
     return pd.DataFrame(
         {
             str_col: _DICT_PARSERS.get(str(str_col), _identity)(df_rows[str_col])

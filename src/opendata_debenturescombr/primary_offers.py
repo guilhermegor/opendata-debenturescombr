@@ -100,7 +100,8 @@ def read_primary_offers(
     ------
     ValueError
         When ``dt_start`` is after ``dt_end``, the export has no header row, or a typed column
-        holds text of another shape.
+        holds text of another shape. A refused export is deleted from the daily cache first,
+        so a retry that day downloads it again instead of re-reading the bad file.
     """
     if dt_start > dt_end:
         raise ValueError(f"dt_start {dt_start} is after dt_end {dt_end}")
@@ -120,7 +121,6 @@ def read_primary_offers(
     try:
         df_typed = _parse_export(path_export)
     except (ValueError, ContractError):
-        # A bad export must not stay cached: every retry that day would re-read and re-raise it.
         path_export.unlink(missing_ok=True)
         raise
     return stamp_provenance(
