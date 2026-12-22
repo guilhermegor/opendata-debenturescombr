@@ -2,7 +2,14 @@
 
 The *Sistema Nacional de Debêntures* publishes the unit price of every debenture over a date
 range (``puhistorico_e.asp``) as a tab-separated latin-1 export. A published day never changes,
-so the reader caches one download per range and run day.
+so the reader caches one download per range and run day; a range that reaches today or a day
+not yet published keeps its first answer for the run day (``bool_use_cache=False`` refreshes).
+
+``PRECO_UNITARIO`` is nominal value plus interest as the source publishes it: ``PREMIO`` is
+reported beside it and is not included in the unit price (measured 2026-12-22, CCLS11).
+
+The source writes the closing legend after every non-empty export and nothing after a period
+without prices, so data rows without the legend mean a cut-off download.
 """
 
 from __future__ import annotations
@@ -34,7 +41,7 @@ from opendata_debenturescombr._internal.utils.snd_export import (
     strip_footer,
     strip_preamble,
 )
-from opendata_debenturescombr._internal.utils.tabular_reader import read_table
+from opendata_debenturescombr._internal.utils.tabular_reader import ContractError, read_table
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -44,6 +51,44 @@ URL_HISTORICAL_PRICES = (
     "https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/"
     "puhistorico_e.asp?op_exc=Nada&ativo=&dt_ini={dt_start:%d/%m/%Y}&dt_fim={dt_end:%d/%m/%Y}"
 )
+
+
+@type_checker
+def _is_truncated(bytes_body: bytes, *, bytes_data: bytes) -> bool:
+    """Return whether rows follow the header but the closing legend is missing."""
+    return bytes_data == bytes_body and len(bytes_body.splitlines()) > 1
+
+
+@type_checker
+def _parse_export(path_export: Path) -> pd.DataFrame:
+    """Read the cached export into the typed frame, without provenance columns."""
+    bytes_body = strip_preamble(
+        path_export.read_bytes(), str_first_label=STR_FIRST_LABEL_HISTORICAL_PRICES
+    )
+    bytes_data = strip_footer(bytes_body, str_footer_label=_STR_FOOTER_LABEL)
+    if _is_truncated(bytes_body, bytes_data=bytes_data):
+        raise ValueError("SND historical prices export without its closing legend: cut off")
+    path_body = path_export.with_suffix(".body.csv")
+    path_body.write_bytes(bytes_data)
+    df_raw = read_table(
+        path_body,
+        str_sheet="",
+        dict_dtypes=dict.fromkeys(CONTRACT_HISTORICAL_PRICES.tuple_required, "str"),
+        cls_contract=CONTRACT_HISTORICAL_PRICES,
+        str_csv_sep="\t",
+        str_encoding=STR_SND_ENCODING,
+    )
+    return normalise_historical_prices(df_raw)
+
+
+@type_checker
+def _parse_or_evict(path_export: Path) -> pd.DataFrame:
+    """Parse the cached export, deleting it from the cache when the source refuses parsing."""
+    try:
+        return _parse_export(path_export)
+    except (ValueError, ContractError):
+        path_export.unlink(missing_ok=True)
+        raise
 
 
 @type_checker
@@ -84,8 +129,10 @@ def read_historical_prices(
     Raises
     ------
     ValueError
-        When ``dt_end`` precedes ``dt_start``, the export has no header row, or a typed column
-        holds text of another shape.
+        When ``dt_end`` precedes ``dt_start``, the export has no header row or lacks its closing
+        legend after the data rows, or a typed column holds text of another shape. A refused
+        export is deleted from the cache first, so a retry downloads it again. A period without
+        prices (weekend, holiday, future) returns an empty typed frame.
     """
     if dt_end < dt_start:
         raise ValueError(f"dt_end {dt_end} precedes dt_start {dt_start}")
@@ -99,25 +146,9 @@ def read_historical_prices(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    path_body = path_export.with_suffix(".body.csv")
-    path_body.write_bytes(
-        strip_footer(
-            strip_preamble(
-                path_export.read_bytes(), str_first_label=STR_FIRST_LABEL_HISTORICAL_PRICES
-            ),
-            str_footer_label=_STR_FOOTER_LABEL,
-        )
-    )
-    df_raw = read_table(
-        path_body,
-        str_sheet="",
-        dict_dtypes=dict.fromkeys(CONTRACT_HISTORICAL_PRICES.tuple_required, "str"),
-        cls_contract=CONTRACT_HISTORICAL_PRICES,
-        str_csv_sep="\t",
-        str_encoding=STR_SND_ENCODING,
-    )
+    df_typed = _parse_or_evict(path_export)
     return stamp_provenance(
-        normalise_historical_prices(df_raw),
+        df_typed,
         str_url=str_url,
         cls_contract=CONTRACT_HISTORICAL_PRICES,
         str_content_hash=hash_artifact(path_export),

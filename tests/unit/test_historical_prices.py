@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 import shutil
 
@@ -9,6 +10,7 @@ import pandas as pd
 import pytest
 
 from opendata_debenturescombr._internal.config.contracts import CONTRACT_HISTORICAL_PRICES
+from opendata_debenturescombr._internal.utils.http_downloader import DownloadFn
 from opendata_debenturescombr._internal.utils.snd_export import (
     STR_SND_ENCODING,
     strip_footer,
@@ -161,3 +163,97 @@ def test_read_historical_prices_reads_the_premium_exactly(df_prices: pd.DataFram
     str_raw = next(s for s in _fixture_lines() if s.split("\t")[1] == "TUPY15").split("\t")[4]
     ser_premium = df_prices.loc[df_prices["ATIVO"] == "TUPY15", "PREMIO"]
     assert ser_premium.iloc[0] == Decimal(str_raw.replace(",", "."))
+
+
+def _write_export(
+    str_url: str,
+    *,
+    path_dest: Path,
+    int_timeout_s: int = 0,
+    bytes_export: bytes,
+    list_urls: list[str],
+) -> Path:
+    """Stand in for the HTTP seam: record the URL and write fixed bytes.
+
+    Parameters
+    ----------
+    str_url : str
+        Recorded in ``list_urls``.
+    path_dest : pathlib.Path
+        Where the cache layer wants the bytes.
+    int_timeout_s : int
+        Ignored.
+    bytes_export : bytes
+        What the download writes.
+    list_urls : list of str
+        Receives each requested URL.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``.
+    """
+    list_urls.append(str_url)
+    path_dest.write_bytes(bytes_export)
+    return path_dest
+
+
+def _serve(bytes_export: bytes, *, list_urls: list[str]) -> DownloadFn:
+    """Bind ``_write_export`` to fixed bytes and a URL recorder.
+
+    Parameters
+    ----------
+    bytes_export : bytes
+        What every download writes.
+    list_urls : list of str
+        Receives each requested URL.
+
+    Returns
+    -------
+    DownloadFn
+        The seam.
+    """
+    return partial(_write_export, bytes_export=bytes_export, list_urls=list_urls)
+
+
+def test_read_historical_prices_requests_the_literal_range_url(tmp_path: Path) -> None:
+    """The query carries the range as dd/mm/yyyy, start before end."""
+    list_urls: list[str] = []
+    read_historical_prices(
+        dt_start=DT_START,
+        dt_end=DT_END,
+        path_cache_dir=tmp_path,
+        fn_download=_serve(PATH_FIXTURE.read_bytes(), list_urls=list_urls),
+    )
+    assert "dt_ini=15/12/2025&dt_fim=19/12/2025" in list_urls[0]
+
+
+def test_read_historical_prices_rejects_a_cut_off_export_and_evicts_it(tmp_path: Path) -> None:
+    """Rows without the closing legend raise, and the retry downloads again."""
+    bytes_cut = PATH_FIXTURE.read_bytes().split(b"Valores expressos")[0]
+    with pytest.raises(ValueError, match="cut off"):
+        read_historical_prices(
+            dt_start=DT_START,
+            dt_end=DT_END,
+            path_cache_dir=tmp_path,
+            fn_download=_serve(bytes_cut, list_urls=[]),
+        )
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_historical_prices_returns_an_empty_frame_for_an_empty_period(
+    tmp_path: Path,
+) -> None:
+    """A header-only export (weekend, holiday) is no error: zero rows."""
+    bytes_empty = (
+        b"PU Hist\xf3rico - Gerado em 22/12/2026 11:22:14\r\n\r\n"
+        + "\t".join(CONTRACT_HISTORICAL_PRICES.tuple_required).encode(STR_SND_ENCODING)
+        + b"\t\r\n"
+    )
+    df_empty = read_historical_prices(
+        dt_start=DT_START,
+        dt_end=DT_START,
+        path_cache_dir=tmp_path,
+        fn_download=_serve(bytes_empty, list_urls=[]),
+    )
+    assert df_empty.empty
