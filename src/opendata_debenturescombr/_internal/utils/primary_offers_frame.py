@@ -2,8 +2,9 @@
 
 Every column is renamed from the source label to UPPER_SNAKE (``snd_export.upper_snake``).
 Dates are ``dd/mm/yyyy`` (day and month unpadded), the volume uses a thousands dot and a
-decimal comma (parsed to ``Decimal``, never ``float``). Blank cells and the ``-`` placeholder
-are missing. The export closes with a ``Volume Total:`` line that is not a debenture.
+decimal comma (parsed to ``Decimal``, never ``float``). Blank cells, the ``-`` placeholder and the
+empty date ``//`` are missing. The export closes with a ``Volume Total:`` line that is not a
+debenture.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from opendata_debenturescombr._internal.utils.snd_export import upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
-_SET_MISSING = frozenset({"", "-"})
+_SET_MISSING = frozenset({"", "-", "//"})
 STR_KEY_COL = "CODIGO_DO_ATIVO"
 STR_FOOTER_COL = "DATA_DE_REGISTRO_NA_CVM"
 STR_FOOTER_MARKER = "Volume Total:"
