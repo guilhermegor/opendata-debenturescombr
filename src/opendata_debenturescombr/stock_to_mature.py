@@ -8,7 +8,6 @@ the reader caches one download per reference day.
 from __future__ import annotations
 
 from datetime import date
-import hashlib
 from pathlib import Path
 import tempfile
 
@@ -24,6 +23,7 @@ from opendata_debenturescombr._internal.utils.daily_cache import (
 )
 from opendata_debenturescombr._internal.utils.http_downloader import DownloadFn, download_file
 from opendata_debenturescombr._internal.utils.provenance import (
+    hash_artifact,
     resolve_package_version,
     stamp_provenance,
 )
@@ -31,14 +31,46 @@ from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING
 from opendata_debenturescombr._internal.utils.stock_to_mature_frame import (
     drop_stock_date,
     normalise_stock_to_mature,
+    require_total_line,
 )
-from opendata_debenturescombr._internal.utils.tabular_reader import read_table
+from opendata_debenturescombr._internal.utils.tabular_reader import ContractError, read_table
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
 URL_STOCK_TO_MATURE = (
     "https://www.debentures.com.br/exploreosnd/consultaadados/estoque/estoqueavencer_e.asp"
 )
+
+
+@type_checker
+def _parse_export(path_export: Path) -> pd.DataFrame:
+    """Read the cached export into the typed frame, without provenance columns."""
+    bytes_body = strip_preamble(
+        path_export.read_bytes(), str_first_label=STR_FIRST_LABEL_STOCK_TO_MATURE
+    )
+    require_total_line(bytes_body)
+    with tempfile.TemporaryDirectory() as str_tmp:
+        path_body = Path(str_tmp) / "body.csv"
+        path_body.write_bytes(drop_stock_date(bytes_body))
+        df_raw = read_table(
+            path_body,
+            str_sheet="",
+            dict_dtypes=dict.fromkeys(CONTRACT_STOCK_TO_MATURE.tuple_required, "str"),
+            cls_contract=CONTRACT_STOCK_TO_MATURE,
+            str_csv_sep="\t",
+            str_encoding=STR_SND_ENCODING,
+        )
+    return normalise_stock_to_mature(df_raw)
+
+
+@type_checker
+def _parse_or_evict(path_export: Path) -> pd.DataFrame:
+    """Parse the cached export, deleting it from the cache when the source refuses parsing."""
+    try:
+        return _parse_export(path_export)
+    except (ValueError, ContractError):
+        path_export.unlink(missing_ok=True)
+        raise
 
 
 @type_checker
@@ -56,7 +88,9 @@ def read_stock_to_mature(
     Parameters
     ----------
     dt_reference : datetime.date, optional
-        The day keying the daily cache; defaults to today.
+        The day keying the daily cache; defaults to today. It does not select data: the URL is
+        constant and the export is always the current stock, so a past day still gets the
+        current export, stored under that day's key.
     path_cache_dir : pathlib.Path, optional
         Directory for the daily cache; defaults to ``$XDG_CACHE_HOME/opendata-debenturescombr``.
     bool_use_cache : bool, optional
@@ -67,15 +101,20 @@ def read_stock_to_mature(
     Returns
     -------
     pd.DataFrame
-        One row per asset, columns named after the source labels in UPPER_SNAKE
-        (``DATA_DO_EVENTO``, ``ATIVO``, ``EMISSOR``, ``ESTOQUE_EM``, ...), dates as ``date``,
-        ``VOLUME_EMITIDO`` and ``ESTOQUE_EM`` as ``Decimal``, then the provenance columns. The
-        closing ``Total`` line of the export is dropped.
+        One row per outstanding asset (the whole stock, ``Período: Todos``), columns named
+        after the source labels in UPPER_SNAKE (``DATA_DO_EVENTO``, ``ATIVO``, ``EMISSOR``,
+        ``ESTOQUE_EM``, ...), dates as ``date``, ``VOLUME_EMITIDO`` and ``ESTOQUE_EM`` as
+        ``Decimal``, then the provenance columns. The closing ``Total`` line of the export is
+        dropped.
 
     Raises
     ------
     ValueError
-        When the export has no header row or a typed column holds text of another shape.
+        When the export has no header row, ends before its closing ``Total`` line (cut off),
+        a row other than ``Total`` has no asset code, or a typed column holds text of another
+        shape. A refused export is deleted from the cache first, so a retry downloads it again.
+    ContractError
+        When the header does not match the pinned contract; the export is evicted the same way.
     """
     path_export = download_daily(
         URL_STOCK_TO_MATURE,
@@ -86,25 +125,11 @@ def read_stock_to_mature(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    bytes_export = path_export.read_bytes()
-    bytes_body = drop_stock_date(
-        strip_preamble(bytes_export, str_first_label=STR_FIRST_LABEL_STOCK_TO_MATURE)
-    )
-    with tempfile.TemporaryDirectory() as str_tmp:
-        path_body = Path(str_tmp) / "body.csv"
-        path_body.write_bytes(bytes_body)
-        df_raw = read_table(
-            path_body,
-            str_sheet="",
-            dict_dtypes=dict.fromkeys(CONTRACT_STOCK_TO_MATURE.tuple_required, "str"),
-            cls_contract=CONTRACT_STOCK_TO_MATURE,
-            str_csv_sep="\t",
-            str_encoding=STR_SND_ENCODING,
-        )
+    df_typed = _parse_or_evict(path_export)
     return stamp_provenance(
-        normalise_stock_to_mature(df_raw),
+        df_typed,
         str_url=URL_STOCK_TO_MATURE,
         cls_contract=CONTRACT_STOCK_TO_MATURE,
-        str_content_hash=hashlib.sha256(bytes_export).hexdigest(),
+        str_content_hash=hash_artifact(path_export),
         str_package_version=resolve_package_version("opendata-debenturescombr"),
     )

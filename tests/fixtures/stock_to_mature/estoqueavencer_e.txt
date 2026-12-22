@@ -8,3 +8,4 @@ Data do Evento	Data do Vencimento	Data da Repactuação	Ativo	Emissor	Data Emissão
 23/12/2026	23/12/2026	-	ACEF13    	ACEF S.A.	23/12/2019	US$	43.552,78	14.018.397,69	DI	Integrante de Juros	Escritural	Não Conversível	Quirografária		
 23/12/2026	28/12/2031	-	OSKY11    	OUTBACK STEAKHOUSE RESTAURANTES BRASIL SA	28/04/2025	US$	217.763,92	234.627.839,38	DI	Integrante de Juros	Escritural	Não Conversível	Real		
 23/12/2026	28/12/2031	-	OSKY21    	OUTBACK STEAKHOUSE RESTAURANTES BRASIL SA	28/04/2025	US$	63.221,78	68.117.759,82	DI	Integrante de Juros	Escritural	Não Conversível	Real		
+							Total	491.285.304,59

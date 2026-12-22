@@ -9,3 +9,5 @@ outstanding stock to mature export (`estoqueavencer_e.asp`).
 - [x] Type dates and Decimal values; blank and `-` become missing
 - [x] Stamp provenance (`url`, `updated_at`)
 - [x] Document the public reader in `docs/api/reference.md`
+- [x] Refuse an export cut before its closing `Total` line and evict failed parses from the cache
+- [x] Keep typed columns for an export with no asset rows; refuse a non-`Total` row without an asset
