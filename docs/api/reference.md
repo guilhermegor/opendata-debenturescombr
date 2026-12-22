@@ -102,6 +102,35 @@ já preenchida na coluna `url` de cada linha.
 
 ---
 
+## Módulo: `primary_offers`
+
+Lê o volume de ofertas primárias do SND (exportação "Volumes Registrados e Emitidos" de
+<https://www.debentures.com.br>).
+
+### `read_primary_offers(*, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Baixa a exportação das debêntures emitidas entre `dt_start` e `dt_end` (com cache diário por
+intervalo em `$XDG_CACHE_HOME/opendata-debenturescombr`), descarta o título e a linha
+`Volume Total:` e devolve uma linha por debênture. As colunas seguem os rótulos da fonte em
+UPPER_SNAKE (`CODIGO_DO_ATIVO`, `EMISSOR`, `SITUACAO`, `VOLUME_EM_MOEDA_DA_EPOCA`, ...): datas
+como `date`, o volume como `Decimal`, seguidas das colunas de proveniência `url` e `updated_at`.
+Levanta `ValueError` quando `dt_start` é posterior a `dt_end`.
+
+```python
+from datetime import date
+
+from opendata_debenturescombr import read_primary_offers
+
+df_offers = read_primary_offers(dt_start=date(2026, 12, 1), dt_end=date(2026, 12, 31))
+```
+
+### `URL_PRIMARY_OFFERS`
+
+O modelo da URL da exportação lida por `read_primary_offers`, com os marcadores `{dt_start}` e
+`{dt_end}`; a URL efetiva fica na coluna `url` de cada linha.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:
