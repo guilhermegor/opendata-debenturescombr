@@ -65,7 +65,7 @@ class DownloadFn(Protocol):
         ...
 
 
-_TIMEOUT_SECONDS: int = 30
+_TIMEOUT_SECONDS: int = 180
 _HTTP_OK_MIN: int = 200
 _HTTP_OK_MAX: int = 299
 _ALLOWED_SCHEMES: frozenset[str] = frozenset({"http", "https"})
@@ -140,7 +140,10 @@ def download_file(str_url: str, *, path_dest: Path, int_timeout_s: int = _TIMEOU
     path_dest : pathlib.Path
         Destination file path; its parent is created if missing.
     int_timeout_s : int, optional
-        Socket timeout in seconds, by default :data:`_TIMEOUT_SECONDS`.
+        Socket timeout in seconds (connect and each read), by default
+        :data:`_TIMEOUT_SECONDS` (180). SND exports are generated per request and send no byte
+        for about 40 s; a source that answers quickly is not slowed, but an unreachable host
+        now fails after up to 180 s per attempt.
 
     Returns
     -------
