@@ -28,7 +28,7 @@ from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
 _STR_SEP = "\t"
-_STR_INVESTOR_CLASS_SUFFIXES = ("Quantidade de Subscritores", "Quantidade Subscrita")
+_INT_HEADER_ROWS = 2
 TUPLE_COMMISSION_DATE_COLS = ("DATA_DE_REGISTRO_CVM",)
 TUPLE_COMMISSION_DECIMAL_COLS = (
     "PERCENT_COORDENADOR",
@@ -53,6 +53,14 @@ TUPLE_PROGRAMS_DECIMAL_COLS = ("VOLUME_TOTAL",)
 
 
 @type_checker
+def _require_header_rows(list_lines: list[bytes]) -> list[bytes]:
+    """Return the lines unchanged, refusing an export that ends before its second header row."""
+    if len(list_lines) < _INT_HEADER_ROWS:
+        raise ValueError("SND destination export lacks its second header row: cut off")
+    return list_lines
+
+
+@type_checker
 def merge_destination_header(bytes_body: bytes) -> bytes:
     """Collapse the two header rows of the destination export into one source-label row.
 
@@ -73,7 +81,7 @@ def merge_destination_header(bytes_body: bytes) -> bytes:
     bytes
         One header line of joined labels followed by every data line, bytes untouched.
     """
-    list_lines = bytes_body.splitlines(keepends=True)
+    list_lines = _require_header_rows(bytes_body.splitlines(keepends=True))
     list_group = list_lines[0].decode(STR_SND_ENCODING).rstrip("\r\n").split(_STR_SEP)
     list_label = list_lines[1].decode(STR_SND_ENCODING).rstrip("\r\n").split(_STR_SEP)
     list_label += [""] * (len(list_group) - len(list_label))
@@ -106,15 +114,25 @@ def _rename(str_label: str) -> str:
 def _normalise(
     *, df_raw: pd.DataFrame, dict_parsers: dict[str, Callable[[pd.Series], pd.Series]]
 ) -> pd.DataFrame:
-    """Rename to UPPER_SNAKE, clean the text, drop padding and footer, apply the parsers.
+    """Rename to UPPER_SNAKE, clean the text, drop padding, apply the parsers.
 
-    A trailing tab makes pandas read an ``Unnamed: N`` empty column, and a closing
-    ``Volume Total:`` line (a label with no other cell) is not a record: both are dropped.
+    A trailing tab makes pandas read an ``Unnamed: N`` empty column, and a row with no cell
+    beyond the first is padding, not a record: both are dropped. The frame is built column by
+    column because ``DataFrame.apply`` returns a zero-row frame unchanged, which would leave a
+    header-only export with raw text dtypes.
     """
     df_named = df_raw.loc[:, ~df_raw.columns.str.startswith("Unnamed:")]
-    df_text = df_named.rename(columns=_rename).apply(_clean_text)
+    df_text = pd.DataFrame(
+        {_rename(str_col): _clean_text(df_named[str_col]) for str_col in df_named.columns}
+    )
     df_rows = df_text[df_text.iloc[:, 1:].notna().any(axis=1)].reset_index(drop=True)
-    return df_rows.apply(lambda ser_col: dict_parsers.get(str(ser_col.name), _identity)(ser_col))
+    return pd.DataFrame(
+        {
+            str_col: dict_parsers.get(str_col, _identity)(df_rows[str_col])
+            for str_col in df_rows.columns
+        },
+        index=df_rows.index,
+    )
 
 
 @type_checker
@@ -165,6 +183,11 @@ def normalise_destination(df_raw: pd.DataFrame) -> pd.DataFrame:
     ------
     ValueError
         When a typed cell holds text of another shape (the layout changed).
+
+    Notes
+    -----
+    ``TAXA_DE_AGIO``, ``TAXA_DE_DESAGIO`` and ``TAXA_DE_BOOKBUILDING`` stay text: the source
+    writes an indexer description there (``DI + 0,75%``), not a number.
     """
     list_count_cols = [
         str_col

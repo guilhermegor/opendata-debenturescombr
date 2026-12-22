@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
-import hashlib
+from functools import partial
 from pathlib import Path
 import tempfile
 
@@ -35,11 +35,13 @@ from opendata_debenturescombr._internal.utils.primary_placement_frame import (
     normalise_programs,
 )
 from opendata_debenturescombr._internal.utils.provenance import (
+    hash_artifact,
     resolve_package_version,
     stamp_provenance,
 )
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr._internal.utils.tabular_reader import (
+    ContractError,
     FileContract,  # noqa: TID251
     read_table,
 )
@@ -59,6 +61,48 @@ def _keep_body(bytes_body: bytes) -> bytes:
 
 
 @type_checker
+def _parse_export(
+    *,
+    path_export: Path,
+    cls_contract: FileContract,
+    str_first_label: str,
+    fn_body: Callable[[bytes], bytes],
+    fn_normalise: Callable[[pd.DataFrame], pd.DataFrame],
+) -> pd.DataFrame:
+    """Read the cached export into the typed frame, refusing one cut off mid-line.
+
+    The exports write no closing line, so a cut is detectable only as an unterminated last
+    line.
+    """
+    bytes_stripped = strip_preamble(path_export.read_bytes(), str_first_label=str_first_label)
+    if not bytes_stripped.endswith(b"\n"):
+        raise ValueError("SND primary placement export ends mid-line: cut off")
+    bytes_body = fn_body(bytes_stripped)
+    with tempfile.TemporaryDirectory() as str_tmp:
+        path_body = Path(str_tmp) / "body.csv"
+        path_body.write_bytes(bytes_body)
+        df_raw = read_table(
+            path_body,
+            str_sheet="",
+            dict_dtypes=dict.fromkeys(cls_contract.tuple_required, "str"),
+            cls_contract=cls_contract,
+            str_csv_sep="\t",
+            str_encoding=STR_SND_ENCODING,
+        )
+    return fn_normalise(df_raw)
+
+
+@type_checker
+def _parse_or_evict(*, path_export: Path, fn_parse: Callable[[], pd.DataFrame]) -> pd.DataFrame:
+    """Parse the cached export, deleting it from the cache when the source refuses parsing."""
+    try:
+        return fn_parse()
+    except (ValueError, ContractError):
+        path_export.unlink(missing_ok=True)
+        raise
+
+
+@type_checker
 def _read_export(  # noqa: PLR0913 -- the shared read path; each argument is one real difference
     *,
     str_url: str,
@@ -72,7 +116,7 @@ def _read_export(  # noqa: PLR0913 -- the shared read path; each argument is one
     bool_use_cache: bool,
     fn_download: DownloadFn,
 ) -> pd.DataFrame:
-    """Download (daily cache), strip the preamble, read against the contract and stamp."""
+    """Download (daily cache), read against the contract, evict a refused export, stamp."""
     path_export = download_daily(
         str_url,
         path_cache_dir=resolve_cache_dir(path_cache_dir),
@@ -82,24 +126,22 @@ def _read_export(  # noqa: PLR0913 -- the shared read path; each argument is one
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    bytes_export = path_export.read_bytes()
-    bytes_body = fn_body(strip_preamble(bytes_export, str_first_label=str_first_label))
-    with tempfile.TemporaryDirectory() as str_tmp:
-        path_body = Path(str_tmp) / "body.csv"
-        path_body.write_bytes(bytes_body)
-        df_raw = read_table(
-            path_body,
-            str_sheet="",
-            dict_dtypes=dict.fromkeys(cls_contract.tuple_required, "str"),
+    df_typed = _parse_or_evict(
+        path_export=path_export,
+        fn_parse=partial(
+            _parse_export,
+            path_export=path_export,
             cls_contract=cls_contract,
-            str_csv_sep="\t",
-            str_encoding=STR_SND_ENCODING,
-        )
+            str_first_label=str_first_label,
+            fn_body=fn_body,
+            fn_normalise=fn_normalise,
+        ),
+    )
     return stamp_provenance(
-        fn_normalise(df_raw),
+        df_typed,
         str_url=str_url,
         cls_contract=cls_contract,
-        str_content_hash=hashlib.sha256(bytes_export).hexdigest(),
+        str_content_hash=hash_artifact(path_export),
         str_package_version=resolve_package_version("opendata-debenturescombr"),
     )
 
@@ -138,7 +180,9 @@ def read_placement_commission(
     Raises
     ------
     ValueError
-        When the export has no header row or a typed column holds text of another shape.
+        When the export has no header row, ends mid-line (cut off) or a typed column holds text
+        of another shape; a refused export is deleted from the daily cache so a retry downloads
+        it again. A header-only export returns an empty typed frame.
     """
     return _read_export(
         str_url=URL_PLACEMENT_COMMISSION,
@@ -191,7 +235,9 @@ def read_placement_destination(
     Raises
     ------
     ValueError
-        When the export has no header row or a typed column holds text of another shape.
+        When the export has no header row, ends mid-line (cut off) or a typed column holds text
+        of another shape; a refused export is deleted from the daily cache so a retry downloads
+        it again. A header-only export returns an empty typed frame.
     """
     return _read_export(
         str_url=URL_PLACEMENT_DESTINATION,
@@ -239,7 +285,9 @@ def read_distribution_programs(
     Raises
     ------
     ValueError
-        When the export has no header row or the volume holds text of another shape.
+        When the export has no header row, ends mid-line (cut off) or the volume holds text of
+        another shape; a refused export is deleted from the daily cache. A header-only export
+        returns an empty typed frame.
     """
     return _read_export(
         str_url=URL_DISTRIBUTION_PROGRAMS,

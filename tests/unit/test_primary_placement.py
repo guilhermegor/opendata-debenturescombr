@@ -209,7 +209,7 @@ def test_destination_nominal_value_is_an_exact_decimal(df_destination: pd.DataFr
 
 def test_destination_start_date_is_a_date(df_destination: pd.DataFrame) -> None:
     """``dd/mm/yyyy`` becomes ``date``."""
-    assert isinstance(df_destination["DATA_DO_INICIO_DE_DISTRIBUICAO"].iloc[0], date)
+    assert df_destination["DATA_DO_INICIO_DE_DISTRIBUICAO"].iloc[0] == date(2013, 3, 28)
 
 
 def test_destination_stamps_the_source_url(df_destination: pd.DataFrame) -> None:
@@ -242,3 +242,152 @@ def test_commission_thousands_grouped_volume_keeps_its_magnitude(
 def test_programs_stamp_the_source_url(df_programs: pd.DataFrame) -> None:
     """Every row carries the URL it came from."""
     assert set(df_programs["url"]) == {URL_DISTRIBUTION_PROGRAMS}
+
+
+_DICT_READERS = {
+    "commission": (read_placement_commission, PATH_COMMISSION, 3),
+    "destination": (read_placement_destination, PATH_DESTINATION, 4),
+    "programs": (read_distribution_programs, PATH_PROGRAMS, 3),
+}
+_LIST_KINDS = sorted(_DICT_READERS)
+_URL_BASE = "https://www.debentures.com.br/exploreosnd/consultaadados/mercadoprimario/"
+
+
+def _write_export(
+    str_url: str,
+    *,
+    path_dest: Path,
+    int_timeout_s: int = 0,
+    bytes_export: bytes,
+    list_urls: list[str],
+) -> Path:
+    """Stand in for the HTTP seam by writing fixed bytes and recording the URL.
+
+    Parameters
+    ----------
+    str_url : str
+        Recorded in ``list_urls``.
+    path_dest : pathlib.Path
+        Where the cache layer wants the bytes.
+    int_timeout_s : int
+        Ignored.
+    bytes_export : bytes
+        What the download writes.
+    list_urls : list of str
+        Receives each requested URL.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``.
+    """
+    list_urls.append(str_url)
+    path_dest.write_bytes(bytes_export)
+    return path_dest
+
+
+def _read_bytes(
+    str_kind: str, *, bytes_export: bytes, path_cache_dir: Path, list_urls: list[str]
+) -> pd.DataFrame:
+    """Read one export kind served from fixed bytes through its public function.
+
+    Parameters
+    ----------
+    str_kind : str
+        ``commission``, ``destination`` or ``programs``.
+    bytes_export : bytes
+        What the fake download writes.
+    path_cache_dir : pathlib.Path
+        Per-test cache directory.
+    list_urls : list of str
+        Receives each requested URL.
+
+    Returns
+    -------
+    pd.DataFrame
+        The parsed export.
+    """
+    return _DICT_READERS[str_kind][0](
+        dt_reference=DT_DAY,
+        path_cache_dir=path_cache_dir,
+        fn_download=partial(_write_export, bytes_export=bytes_export, list_urls=list_urls),
+    )
+
+
+@pytest.mark.parametrize(
+    ("str_kind", "str_url"),
+    [
+        ("commission", _URL_BASE + "Colocacao-comissao_e.asp"),
+        ("destination", _URL_BASE + "destinodecolocacao_e.asp"),
+        ("programs", _URL_BASE + "programa_distribuicao_e.asp"),
+    ],
+)
+def test_placement_readers_request_their_literal_url(
+    *, str_kind: str, str_url: str, tmp_path: Path
+) -> None:
+    """Each reader asks for its pinned endpoint, exactly once."""
+    list_urls: list[str] = []
+    _read_bytes(
+        str_kind,
+        bytes_export=_DICT_READERS[str_kind][1].read_bytes(),
+        path_cache_dir=tmp_path,
+        list_urls=list_urls,
+    )
+    assert list_urls == [str_url]
+
+
+@pytest.mark.parametrize("str_kind", _LIST_KINDS)
+def test_placement_readers_reject_a_cut_off_export_and_evict_it(
+    *, str_kind: str, tmp_path: Path
+) -> None:
+    """A last line without its line break raises, and the retry downloads again."""
+    bytes_cut = _DICT_READERS[str_kind][1].read_bytes().rstrip(b"\r\n")
+    with pytest.raises(ValueError, match="cut off"):
+        _read_bytes(str_kind, bytes_export=bytes_cut, path_cache_dir=tmp_path, list_urls=[])
+    assert not list(tmp_path.glob("*.txt"))
+
+
+@pytest.mark.parametrize("str_kind", _LIST_KINDS)
+def test_placement_readers_evict_an_html_page_served_with_status_200(
+    *, str_kind: str, tmp_path: Path
+) -> None:
+    """An error page cached as the export is refused and removed."""
+    with pytest.raises(ValueError, match="header"):
+        _read_bytes(
+            str_kind, bytes_export=b"<html>erro</html>\r\n", path_cache_dir=tmp_path, list_urls=[]
+        )
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_commission_evicts_an_export_with_a_malformed_date(tmp_path: Path) -> None:
+    """A date of another shape raises and leaves nothing cached."""
+    bytes_bad = PATH_COMMISSION.read_bytes().replace(b"29/11/2021", b"2021-11-29", 1)
+    with pytest.raises(ValueError):  # noqa: PT011 -- the message is pandas' own wording
+        _read_bytes("commission", bytes_export=bytes_bad, path_cache_dir=tmp_path, list_urls=[])
+    assert not list(tmp_path.glob("*.txt"))
+
+
+@pytest.mark.parametrize("str_kind", _LIST_KINDS)
+def test_placement_readers_type_the_columns_of_a_header_only_export(
+    *, str_kind: str, tmp_path: Path
+) -> None:
+    """A header-only export is no error: zero rows, the dtypes of the populated frame."""
+    _, path_fixture, int_header_lines = _DICT_READERS[str_kind]
+    bytes_full = path_fixture.read_bytes()
+    bytes_header = b"".join(bytes_full.splitlines(keepends=True)[:int_header_lines])
+    df_full = _read_bytes(
+        str_kind, bytes_export=bytes_full, path_cache_dir=tmp_path / "full", list_urls=[]
+    )
+    df_empty = _read_bytes(
+        str_kind, bytes_export=bytes_header, path_cache_dir=tmp_path / "empty", list_urls=[]
+    )
+    assert df_empty.dtypes.to_dict() == df_full.dtypes.to_dict()
+
+
+def test_destination_with_only_its_first_header_row_is_refused(tmp_path: Path) -> None:
+    """One header row is a cut-off export, a ``ValueError`` rather than an ``IndexError``."""
+    bytes_one_row = b"".join(PATH_DESTINATION.read_bytes().splitlines(keepends=True)[:3])
+    with pytest.raises(ValueError, match="second header row"):
+        _read_bytes(
+            "destination", bytes_export=bytes_one_row, path_cache_dir=tmp_path, list_urls=[]
+        )
