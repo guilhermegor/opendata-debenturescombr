@@ -6,6 +6,16 @@ from .characteristics import URL_CHARACTERISTICS, URL_CHARACTERISTICS_PRIVATE, r
 from .event_unit_prices import URL_EVENT_UNIT_PRICES, read_event_unit_prices
 from .events_agenda import URL_EVENTS_AGENDA, read_events_agenda
 from .historical_prices import URL_HISTORICAL_PRICES, read_historical_prices
+from .participants import (
+    URL_AGENTES_FIDUCIARIOS,
+    URL_BANCOS_MANDATARIOS,
+    URL_COORDENADORES,
+    URL_INSTITUICOES_DEPOSITARIAS,
+    read_agentes_fiduciarios,
+    read_bancos_mandatarios,
+    read_coordenadores,
+    read_instituicoes_depositarias,
+)
 from .primary_offers import URL_PRIMARY_OFFERS, read_primary_offers
 from .secondary_market import URL_SECONDARY_MARKET, read_secondary_market
 from .stock_to_mature import URL_STOCK_TO_MATURE, read_stock_to_mature
@@ -19,18 +29,26 @@ except PackageNotFoundError:  # pragma: no cover - source tree without an instal
 
 __all__ = [
     "__version__",
+    "read_agentes_fiduciarios",
+    "read_bancos_mandatarios",
     "read_characteristics",
+    "read_coordenadores",
     "read_event_unit_prices",
     "read_events_agenda",
     "read_historical_prices",
+    "read_instituicoes_depositarias",
     "read_primary_offers",
     "read_secondary_market",
     "read_stock_to_mature",
+    "URL_AGENTES_FIDUCIARIOS",
+    "URL_BANCOS_MANDATARIOS",
     "URL_CHARACTERISTICS",
     "URL_CHARACTERISTICS_PRIVATE",
+    "URL_COORDENADORES",
     "URL_EVENT_UNIT_PRICES",
     "URL_EVENTS_AGENDA",
     "URL_HISTORICAL_PRICES",
+    "URL_INSTITUICOES_DEPOSITARIAS",
     "URL_PRIMARY_OFFERS",
     "URL_SECONDARY_MARKET",
     "URL_STOCK_TO_MATURE",
