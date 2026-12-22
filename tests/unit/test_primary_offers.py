@@ -67,6 +67,28 @@ def _download_without_a_code(str_url: str, *, path_dest: Path, int_timeout_s: in
     return path_dest
 
 
+def _download_with_empty_date(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Serve the fixture with the CVM date of ``ASBA11`` replaced by ``//``.
+
+    Parameters
+    ----------
+    str_url : str
+        Ignored.
+    path_dest : pathlib.Path
+        Where the cache layer wants the bytes.
+    int_timeout_s : int
+        Ignored.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``, now holding the altered fixture.
+    """
+    bytes_raw = PATH_FIXTURE.read_bytes().replace(b"\t2/12/2026\t77", b"\t//\t77")
+    path_dest.write_bytes(bytes_raw)
+    return path_dest
+
+
 def _body_lines() -> list[str]:
     """Return the fixture's lines from the header on (header, debentures, total line)."""
     bytes_body = strip_preamble(
@@ -192,15 +214,6 @@ def test_read_primary_offers_rejects_an_inverted_range(tmp_path: Path) -> None:
 
 def test_read_primary_offers_reads_the_empty_date_placeholder_as_missing(tmp_path: Path) -> None:
     """The live export writes ``//`` for a debenture not yet registered with the CVM."""
-
-    def _download_with_empty_date(
-        str_url: str, *, path_dest: Path, int_timeout_s: int = 0
-    ) -> Path:
-        """Copy the fixture with the CVM date of ``ASBA11`` replaced by ``//``."""
-        bytes_raw = PATH_FIXTURE.read_bytes().replace(b"\t2/12/2026\t77", b"\t//\t77")
-        path_dest.write_bytes(bytes_raw)
-        return path_dest
-
     df_offers = read_primary_offers(
         dt_start=DT_START,
         dt_end=DT_END,
