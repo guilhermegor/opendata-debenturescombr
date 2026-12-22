@@ -2,8 +2,7 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
-from .characteristics import URL_CHARACTERISTICS, read_characteristics
-from .main import main
+from .characteristics import URL_CHARACTERISTICS, URL_CHARACTERISTICS_PRIVATE, read_characteristics
 
 
 try:
@@ -14,7 +13,7 @@ except PackageNotFoundError:  # pragma: no cover - source tree without an instal
 
 __all__ = [
     "__version__",
-    "main",
     "read_characteristics",
     "URL_CHARACTERISTICS",
+    "URL_CHARACTERISTICS_PRIVATE",
 ]

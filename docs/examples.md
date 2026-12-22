@@ -8,24 +8,13 @@ receita é independente — copie e ajuste.
 
 ---
 
-## Receita: <uma tarefa comum>
+## Receita: ler o cadastro de debêntures
 
-Descreva em poucas palavras o problema que esta receita resolve e, em seguida, mostre o menor
-trecho que funciona.
-
-```python
-from <project_name> import main
-
-
-# Replace with a real, runnable example of your public API.
-main()
-```
-
-## Receita: <outra tarefa>
-
-Adicione uma seção `##` por receita. Os comentários no código devem explicar **por quê**, não
-apenas o quê.
+Lê a exportação de características do SND e devolve um `DataFrame` tipado.
 
 ```python
-# Replace with a second illustrative example.
+from opendata_debenturescombr import read_characteristics
+
+
+df_characteristics = read_characteristics()
 ```
