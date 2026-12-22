@@ -69,6 +69,35 @@ no lugar, rode o `init` por `bash bin/poe_exec.sh init`, para que o bundle de CA
 Rode o projeto pelos pontos de entrada em `src/`; troque este parágrafo pelos comandos que as
 pessoas usuárias executam primeiro.
 
+O cadastro de debêntures do SND tem duas populações, e `read_characteristics` lê uma por chamada:
+sem argumento, as públicas; com `bool_private=True`, as privadas. Nenhum código aparece nas duas.
+
+```python
+import pandas as pd
+
+from opendata_debenturescombr import read_characteristics
+
+df_publicas = read_characteristics()
+df_privadas = read_characteristics(bool_private=True)
+df_todas = pd.concat([df_publicas, df_privadas], ignore_index=True)
+```
+
+A fonte não marca a população no arquivo: as duas exportações têm o mesmo preâmbulo e as
+mesmas colunas. Se o SND deixar de respeitar `tip_deb=privadas` e devolver as públicas, o
+leitor não tem como perceber. Ao juntar as duas leituras, confira que nenhum código se repete:
+
+```python
+set_repetidos = set(df_publicas["CODIGO_DO_ATIVO"]) & set(df_privadas["CODIGO_DO_ATIVO"])
+if set_repetidos:
+    raise ValueError(f"as duas populações compartilham códigos: {sorted(set_repetidos)[:5]}")
+```
+
+A exportação abre com o aviso "PARA CONSULTAR CARACTERISTICAS E DOCUMENTOS DE DEBENTURES,
+ACESSE DATA.ANBIMA.COM.BR. EM CASO DE DUVIDAS, ENTRE EM CONTATO VIA FALE CONOSCO.", mas o
+cadastro do SND ainda é servido por ela, conferido em 21/12/2026 nas duas populações.
+Está previsto que, se a fonte for descontinuada, o leitor continue no pacote, com um aviso na
+documentação e um alerta em tempo de execução; hoje nada disso é emitido.
+
 <!-- slug: project-structure -->
 ## Estrutura do projeto
 
