@@ -46,7 +46,7 @@ def _fake_download(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> 
 
 
 def _download_without_a_code(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
-    """Serve the fixture with the first debenture's code blanked.
+    """Serve the fixture with the first debenture's code and CVM date blanked.
 
     Parameters
     ----------
@@ -62,7 +62,8 @@ def _download_without_a_code(str_url: str, *, path_dest: Path, int_timeout_s: in
     pathlib.Path
         ``path_dest``, now holding the altered fixture.
     """
-    path_dest.write_bytes(PATH_FIXTURE.read_bytes().replace(b"\nASBA11\t", b"\n\t"))
+    bytes_raw = PATH_FIXTURE.read_bytes().replace(b"\nASBA11\t", b"\n\t")
+    path_dest.write_bytes(bytes_raw.replace(b"\t2/12/2026\t77", b"\t-\t77"))
     return path_dest
 
 

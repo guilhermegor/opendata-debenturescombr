@@ -54,7 +54,8 @@ _DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
 def _drop_total_line(df_text: pd.DataFrame) -> pd.DataFrame:
     """Drop the ``Volume Total:`` line; any other row without a code is a layout change."""
     ser_no_code = df_text[STR_KEY_COL].isna()
-    ser_footer = ser_no_code & (df_text[STR_FOOTER_COL] == STR_FOOTER_MARKER)
+    ser_marker = (df_text[STR_FOOTER_COL] == STR_FOOTER_MARKER).fillna(False).astype(bool)
+    ser_footer = ser_no_code & ser_marker
     if (ser_no_code & ~ser_footer).any():
         raise ValueError("SND primary-offer row without a debenture code that is not the total")
     return df_text.loc[~ser_no_code].reset_index(drop=True)
