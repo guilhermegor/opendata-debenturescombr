@@ -40,6 +40,7 @@ class _State(metaclass=TypeChecker):
     bool_has_assets: bool = False
     bool_expect_header: bool = False
     bool_orphans: bool = False
+    bool_title_seen: bool = False
     list_rows: list[dict[str, str | None]] = field(default_factory=list)
 
 
@@ -164,9 +165,10 @@ def _flush(cls_state: _State) -> None:
 
 @type_checker
 def _check_pending_name(cls_state: _State) -> None:
-    """Refuse a name line left without a contact line once a participant is open.
+    """Refuse a name line left without a contact line.
 
-    Before the first participant the pending name is the report title, which is legitimate.
+    The report title is consumed by ``_on_name`` and never pending, so any pending name here
+    is a participant that lost its contact line.
 
     Parameters
     ----------
@@ -176,9 +178,9 @@ def _check_pending_name(cls_state: _State) -> None:
     Raises
     ------
     ValueError
-        When a participant is open and a name line is still unclaimed.
+        When a name line is still unclaimed.
     """
-    if cls_state.str_participant is not None and cls_state.str_name is not None:
+    if cls_state.str_name is not None:
         raise ValueError("participant export: name line without a contact line")
 
 
@@ -204,11 +206,16 @@ def _check_owner(cls_state: _State) -> None:
 def _on_name(cls_state: _State, *, str_line: str) -> None:
     """Remember the latest name line: the contact line right below it claims it.
 
+    The first name line of the export is the report title and is dropped.
+
     Raises
     ------
     ValueError
-        When a participant is open and an earlier name line is still unclaimed.
+        When an earlier name line is still unclaimed.
     """
+    if not cls_state.bool_title_seen:
+        cls_state.bool_title_seen = True
+        return
     _check_pending_name(cls_state)
     cls_state.str_name = _clean(str_line)
 
