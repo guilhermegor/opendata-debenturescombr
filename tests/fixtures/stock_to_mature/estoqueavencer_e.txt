@@ -1,0 +1,11 @@
+Estoque a Vencer -  Gerado em 21/12/2026 06:52:04
+
+Período: Todos
+
+Data do Evento	Data do Vencimento	Data da Repactuação	Ativo	Emissor	Data Emissão	Moeda	Volume Emitido	Estoque em 21/12/2026	Tipo de Remuneração	Tipo de Correção	Forma	Classe	Garantia / Espécie	Ramo Atividade	
+22/12/2026	18/10/2029	-	BFFT14    	BLUEFIT ACADEMIAS DE GINASTICA E PARTICIPACOES S.A	18/10/2024	US$	28.098,57	25.820.313,58	DI	Integrante de Juros	Escritural	Não Conversível	Quirografária		
+22/12/2026	25/01/2029	-	RADL15    	RAIA DROGASIL S/A	25/01/2022	US$	140.492,85	148.738.970,47	DI	Integrante de Juros	Escritural	Não Conversível	Quirografária		
+23/12/2026	23/12/2026	-	ACEF13    	ACEF S.A.	23/12/2019	US$	43.552,78	14.018.397,69	DI	Integrante de Juros	Escritural	Não Conversível	Quirografária		
+23/12/2026	28/12/2031	-	OSKY11    	OUTBACK STEAKHOUSE RESTAURANTES BRASIL SA	28/04/2025	US$	217.763,92	234.627.839,38	DI	Integrante de Juros	Escritural	Não Conversível	Real		
+23/12/2026	28/12/2031	-	OSKY21    	OUTBACK STEAKHOUSE RESTAURANTES BRASIL SA	28/04/2025	US$	63.221,78	68.117.759,82	DI	Integrante de Juros	Escritural	Não Conversível	Real		
+							Total	491.285.304,59

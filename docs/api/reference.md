@@ -236,6 +236,36 @@ df_agenda = read_events_agenda()
 
 A URL da exportação lida por `read_events_agenda`, gravada na coluna `url` de cada linha.
 
+## Módulo: `stock_to_mature`
+
+Lê o estoque a vencer do SND (exportação "Estoque a Vencer" de
+<https://www.debentures.com.br>).
+
+### `read_stock_to_mature(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Baixa a exportação do dia (com cache diário em `$XDG_CACHE_HOME/opendata-debenturescombr`),
+descarta o preâmbulo de texto livre, valida as colunas da fonte e devolve uma linha por ativo.
+A exportação cobre todo o estoque em aberto (`Período: Todos`): em 2026-12-22 eram 3.617 ativos,
+com próximo evento entre o dia seguinte e 2073 (mais uma data-padrão em 2099). A URL é
+constante e sempre devolve o estoque atual: `dt_reference` só define a chave do cache, não
+seleciona uma data passada. Os valores são os da fonte, sem conversão de unidade. Uma
+exportação cortada (sem a linha final `Total`) é recusada com `ValueError` e removida do
+cache; uma linha sem código de ativo, além do `Total`, também é recusada.
+As colunas seguem os rótulos da fonte em UPPER_SNAKE (`DATA_DO_EVENTO`, `ATIVO`, `EMISSOR`,
+`ESTOQUE_EM`, ...): datas como `date`, `VOLUME_EMITIDO` e `ESTOQUE_EM` como `Decimal`, seguidas
+das colunas de proveniência `url` e `updated_at`. A data de geração do rótulo
+`Estoque em dd/mm/aaaa` é removida e a linha final `Total` é descartada.
+
+```python
+from opendata_debenturescombr import read_stock_to_mature
+
+df_estoque = read_stock_to_mature()
+```
+
+### `URL_STOCK_TO_MATURE`
+
+A URL da exportação lida por `read_stock_to_mature`, gravada na coluna `url` de cada linha.
+
 ---
 
 ## Adicionando novos módulos
