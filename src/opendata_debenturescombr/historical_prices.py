@@ -56,7 +56,7 @@ URL_HISTORICAL_PRICES = (
 @type_checker
 def _is_truncated(bytes_body: bytes, *, bytes_data: bytes) -> bool:
     """Return whether rows follow the header but the closing legend is missing."""
-    return bytes_data == bytes_body and len(bytes_body.splitlines()) > 1
+    return bytes_data == bytes_body and len(bytes_body.strip().splitlines()) > 1
 
 
 @type_checker
@@ -133,6 +133,8 @@ def read_historical_prices(
         legend after the data rows, or a typed column holds text of another shape. A refused
         export is deleted from the cache first, so a retry downloads it again. A period without
         prices (weekend, holiday, future) returns an empty typed frame.
+    ContractError
+        When the header does not match the pinned contract; the export is evicted the same way.
     """
     if dt_end < dt_start:
         raise ValueError(f"dt_end {dt_end} precedes dt_start {dt_start}")

@@ -44,7 +44,9 @@ def normalise_historical_prices(df_raw: pd.DataFrame) -> pd.DataFrame:
     -------
     pd.DataFrame
         One row per debenture and day: ``DATA_DO_PU`` as ``date``, the four price columns as
-        ``Decimal``, every other column as stripped text; missing cells are ``NA``.
+        ``Decimal``, every other column as stripped text; missing cells are ``NA``. The frame
+        is built column by column because ``DataFrame.apply`` returns a zero-row frame
+        unchanged, which would leave an empty period with raw text dtypes.
 
     Raises
     ------
@@ -56,4 +58,10 @@ def normalise_historical_prices(df_raw: pd.DataFrame) -> pd.DataFrame:
         .rename(columns=upper_snake)
         .apply(_clean_text)
     )
-    return df_text.apply(lambda ser_col: _DICT_PARSERS.get(str(ser_col.name), _identity)(ser_col))
+    return pd.DataFrame(
+        {
+            str_col: _DICT_PARSERS.get(str(str_col), _identity)(df_text[str_col])
+            for str_col in df_text.columns
+        },
+        index=df_text.index,
+    )

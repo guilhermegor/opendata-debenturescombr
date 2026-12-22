@@ -241,14 +241,32 @@ def test_read_historical_prices_rejects_a_cut_off_export_and_evicts_it(tmp_path:
     assert not list(tmp_path.glob("*.txt"))
 
 
-def test_read_historical_prices_returns_an_empty_frame_for_an_empty_period(
-    tmp_path: Path,
+def test_read_historical_prices_types_the_columns_of_an_empty_period(
+    *, tmp_path: Path, df_prices: pd.DataFrame
 ) -> None:
-    """A header-only export (weekend, holiday) is no error: zero rows."""
+    """A header-only export (weekend, holiday) is no error: zero rows, the populated dtypes."""
     bytes_empty = (
         b"PU Hist\xf3rico - Gerado em 22/12/2026 11:22:14\r\n\r\n"
         + "\t".join(CONTRACT_HISTORICAL_PRICES.tuple_required).encode(STR_SND_ENCODING)
         + b"\t\r\n"
+    )
+    df_empty = read_historical_prices(
+        dt_start=DT_START,
+        dt_end=DT_START,
+        path_cache_dir=tmp_path,
+        fn_download=_serve(bytes_empty, list_urls=[]),
+    )
+    assert df_empty.dtypes.to_dict() == df_prices.dtypes.to_dict()
+
+
+def test_read_historical_prices_accepts_blank_lines_after_the_header_of_an_empty_period(
+    tmp_path: Path,
+) -> None:
+    """Blank lines after the header are not data rows, so no legend is owed."""
+    bytes_empty = (
+        b"PU Hist\xf3rico - Gerado em 22/12/2026 11:22:14\r\n\r\n"
+        + "\t".join(CONTRACT_HISTORICAL_PRICES.tuple_required).encode(STR_SND_ENCODING)
+        + b"\t\r\n\r\n\r\n"
     )
     df_empty = read_historical_prices(
         dt_start=DT_START,
