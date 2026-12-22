@@ -689,6 +689,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#modulo-secondary_market" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Módulo: secondary_market
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Módulo: secondary_market">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#read_secondary_market-dt_start-dt_end-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_secondary_market(*, dt_start, dt_end, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#url_secondary_market" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        URL_SECONDARY_MARKET
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adicionando-novos-modulos" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1002,6 +1041,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#modulo-secondary_market" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Módulo: secondary_market
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Módulo: secondary_market">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#read_secondary_market-dt_start-dt_end-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_secondary_market(*, dt_start, dt_end, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#url_secondary_market" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        URL_SECONDARY_MARKET
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adicionando-novos-modulos" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1114,9 +1192,30 @@ execução; hoje nada disso é emitido.</p>
 <p>A URL da exportação das debêntures privadas (<code>tip_deb=privadas</code>), lida por
 <code>read_characteristics(bool_private=True)</code> e gravada na coluna <code>url</code> de cada linha.</p>
 <hr />
+<h2 id="modulo-secondary_market">Módulo: <code>secondary_market</code><a class="headerlink" href="#modulo-secondary_market" title="Permanent link">&para;</a></h2>
+<p>Lê os preços de negociação do mercado secundário do SND (exportação "Preços de Negociação" de
+<a href="https://www.debentures.com.br">https://www.debentures.com.br</a>).</p>
+<h3 id="read_secondary_market-dt_start-dt_end-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe"><code>read_secondary_market(*, dt_start, dt_end, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame</code><a class="headerlink" href="#read_secondary_market-dt_start-dt_end-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" title="Permanent link">&para;</a></h3>
+<p>Baixa a exportação do intervalo (com cache diário em <code>$XDG_CACHE_HOME/opendata-debenturescombr</code>),
+descarta o preâmbulo de texto livre, valida as 10 colunas da fonte e devolve uma linha por
+debênture negociada e dia. As colunas seguem os rótulos da fonte em UPPER_SNAKE (<code>DATA</code>,
+<code>EMISSOR</code>, <code>CODIGO_DO_ATIVO</code>, <code>ISIN</code>, <code>QUANTIDADE</code>, <code>NUMERO_DE_NEGOCIOS</code>, <code>PU_MINIMO</code>,
+<code>PU_MEDIO</code>, <code>PU_MAXIMO</code>, <code>PU_DA_CURVA</code>): datas como <code>date</code>, contagens como <code>Int64</code>, preços e
+percentual da curva como <code>Decimal</code> (<code>ND</code> e <code>-</code> viram ausentes), seguidas das colunas de
+proveniência <code>url</code> e <code>updated_at</code>.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">opendata_debenturescombr</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_secondary_market</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">df_precos</span> <span class="o">=</span> <span class="n">read_secondary_market</span><span class="p">(</span><span class="n">dt_start</span><span class="o">=</span><span class="n">date</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">15</span><span class="p">),</span> <span class="n">dt_end</span><span class="o">=</span><span class="n">date</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">18</span><span class="p">))</span>
+</span></code></pre></div>
+<h3 id="url_secondary_market"><code>URL_SECONDARY_MARKET</code><a class="headerlink" href="#url_secondary_market" title="Permanent link">&para;</a></h3>
+<p>O modelo de URL da exportação lida por <code>read_secondary_market</code> (datas <code>yyyymmdd</code>), gravada
+já preenchida na coluna <code>url</code> de cada linha.</p>
+<hr />
 <h2 id="adicionando-novos-modulos">Adicionando novos módulos<a class="headerlink" href="#adicionando-novos-modulos" title="Permanent link">&para;</a></h2>
 <p>Coloque os novos módulos em <code>src/&lt;package_name&gt;/</code>. Exporte os símbolos públicos em <code>src/&lt;package_name&gt;/__init__.py</code> para que quem usa a biblioteca possa fazer:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="o">&lt;</span><span class="n">package_name</span><span class="o">&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">my_function</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="o">&lt;</span><span class="n">package_name</span><span class="o">&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">my_function</span>
 </span></code></pre></div>
 <p>Siga a convenção de uma classe por arquivo: funções utilitárias sem estado compartilhado ficam no nível do módulo, e não dentro de uma classe.</p>
 <hr />
