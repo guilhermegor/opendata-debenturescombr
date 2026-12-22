@@ -2,7 +2,9 @@
 
 Every column is renamed from the source label to UPPER_SNAKE (``snd_export.upper_snake``).
 Dates are ``dd/mm/yyyy`` and the rate uses a decimal comma (parsed to ``Decimal``, never
-``float``). Blank cells and the ``-`` placeholder are missing.
+``float``). Blank cells and a lone ``-`` are missing; the source's ``--`` (no indexer in
+``TIPO``) is kept as written, like every other source value. A header-only export keeps its
+typed columns because the frame is built column by column.
 """
 
 from __future__ import annotations
@@ -49,4 +51,10 @@ def normalise_events_agenda(df_raw: pd.DataFrame) -> pd.DataFrame:
         When a date or rate cell holds text of another shape (the layout changed).
     """
     df_text = df_raw.rename(columns=upper_snake).apply(_clean_text)
-    return df_text.apply(lambda ser_col: _DICT_PARSERS.get(str(ser_col.name), _identity)(ser_col))
+    return pd.DataFrame(
+        {
+            str_col: _DICT_PARSERS.get(str(str_col), _identity)(df_text[str_col])
+            for str_col in df_text.columns
+        },
+        index=df_text.index,
+    )

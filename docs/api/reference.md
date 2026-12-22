@@ -204,6 +204,14 @@ fonte em UPPER_SNAKE (`DATA_DO_EVENTO`, `DATA_DO_PAGAMENTO`, `EMISSOR`, `ATIVO`,
 `TIPO`, `TAXA_PERCENTUAL`, `LIQUIDACAO`): datas como `date`, a taxa como `Decimal`, seguidas
 das colunas de proveniência `url` e `updated_at`.
 
+A URL não aceita parâmetros e responde sempre com todos os eventos agendados a partir do dia
+seguinte à geração (medido em 2026-12-22: cerca de 94 500 linhas, de 2026-12-23 a 2099-12-31,
+9,2 MB; `LIQUIDACAO` vem em branco). `dt_reference` só define a chave do cache: um dia passado
+recebe a agenda atual, guardada sob a chave desse dia. `--` em `TIPO` (sem indexador) é mantido
+como a fonte escreve. Uma exportação cortada na última linha, sem cabeçalho ou fora do contrato
+levanta erro e é removida do cache; uma exportação só com cabeçalho devolve um quadro vazio e
+tipado.
+
 ```python
 from opendata_debenturescombr import read_events_agenda
 
