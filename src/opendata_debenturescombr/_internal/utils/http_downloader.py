@@ -16,7 +16,7 @@ NOT followed (a redirect could hop to an internal target that bypasses the up-fr
 from __future__ import annotations
 
 from http import HTTPStatus
-from http.client import HTTPMessage, HTTPResponse
+from http.client import HTTPMessage, HTTPResponse, IncompleteRead
 import ipaddress
 from pathlib import Path
 import socket
@@ -217,7 +217,8 @@ def _fetch_bytes(
     Raises
     ------
     OSError
-        On a 5xx status or any transport failure — the transient cases ``download_file`` retries.
+        On a 5xx status, a body differing from its declared ``Content-Length`` (a cut-short
+        download), or any transport failure — the transient cases ``download_file`` retries.
     RuntimeError
         On an HTTP status below 500 (4xx, or a blocked 3xx). ``urllib.error.HTTPError``
         subclasses ``OSError``, so left as is it would be retried under
@@ -229,13 +230,47 @@ def _fetch_bytes(
             int_status = cls_response.status
             if not _HTTP_OK_MIN <= int_status <= _HTTP_OK_MAX:
                 raise OSError(f"Download returned status {int_status} for {str_url!r}")
-            return cls_response.read()
+            return _read_complete(cls_response, str_url=str_url)
+    except IncompleteRead as cls_err:
+        raise OSError(f"Download cut short for {str_url!r}: {cls_err}") from cls_err
     except error.HTTPError as cls_err:
         if cls_err.code < HTTPStatus.INTERNAL_SERVER_ERROR:
             raise RuntimeError(f"Download rejected {str_url!r}: {cls_err}") from cls_err
         raise OSError(f"Failed to download {str_url!r}: {cls_err}") from cls_err
     except error.URLError as cls_err:
         raise OSError(f"Failed to download {str_url!r}: {cls_err}") from cls_err
+
+
+@type_checker
+def _read_complete(cls_response: HTTPResponse, *, str_url: str) -> bytes:
+    """Read the body and refuse one whose size differs from the declared ``Content-Length``.
+
+    A response without the header (chunked transfer) is not checked.
+
+    Parameters
+    ----------
+    cls_response : http.client.HTTPResponse
+        The open response.
+    str_url : str
+        The URL, for the error message.
+
+    Returns
+    -------
+    bytes
+        The complete body.
+
+    Raises
+    ------
+    OSError
+        If the header is present and does not equal the bytes read.
+    """
+    bytes_body = cls_response.read()
+    str_declared = cls_response.headers.get("Content-Length")
+    if str_declared is not None and int(str_declared) != len(bytes_body):
+        raise OSError(
+            f"Download cut short for {str_url!r}: got {len(bytes_body)} of {str_declared} bytes"
+        )
+    return bytes_body
 
 
 @type_checker

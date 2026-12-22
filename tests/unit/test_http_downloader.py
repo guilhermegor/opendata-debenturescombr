@@ -1,0 +1,110 @@
+"""Unit tests for the Content-Length check in ``download_file`` (network mocked)."""
+
+from http.client import HTTPResponse
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from opendata_debenturescombr._internal.utils import http_downloader as mod
+
+
+def _response(*, bytes_body: bytes, str_length: str | None) -> MagicMock:
+    """Build a fake urllib response context manager.
+
+    Parameters
+    ----------
+    bytes_body : bytes
+        The body ``read`` returns.
+    str_length : str or None
+        The ``Content-Length`` header value, ``None`` when absent.
+
+    Returns
+    -------
+    unittest.mock.MagicMock
+        The fake response.
+    """
+    cls_response = MagicMock(spec=HTTPResponse)
+    cls_response.status = 200
+    cls_response.headers = {} if str_length is None else {"Content-Length": str_length}
+    cls_response.read.return_value = bytes_body
+    cls_response.__enter__.return_value = cls_response
+    return cls_response
+
+
+def _download(*, path_dest: Path, cls_response: MagicMock) -> Path:
+    """Run ``download_file`` against a fake response.
+
+    Parameters
+    ----------
+    path_dest : pathlib.Path
+        Where to write.
+    cls_response : unittest.mock.MagicMock
+        The fake response.
+
+    Returns
+    -------
+    pathlib.Path
+        The written path.
+    """
+    with (
+        patch.object(mod, "_assert_url_allowed"),
+        patch.object(mod._OPENER, "open", return_value=cls_response),
+        patch("time.sleep"),
+    ):
+        return mod.download_file("https://x.test/a", path_dest=path_dest)
+
+
+def test_download_file_complete_body_is_written(tmp_path: Path) -> None:
+    """A body matching ``Content-Length`` is written.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    """
+    path_dest = tmp_path / "out.xls"
+    _download(path_dest=path_dest, cls_response=_response(bytes_body=b"abcd", str_length="4"))
+    assert path_dest.read_bytes() == b"abcd"
+
+
+def test_download_file_short_body_raises(tmp_path: Path) -> None:
+    """A body shorter than ``Content-Length`` raises ``OSError``.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    """
+    with pytest.raises(OSError, match="cut short"):
+        _download(
+            path_dest=tmp_path / "out.xls",
+            cls_response=_response(bytes_body=b"ab", str_length="4"),
+        )
+
+
+def test_download_file_short_body_leaves_no_file(tmp_path: Path) -> None:
+    """A refused download leaves nothing at ``path_dest``.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    """
+    path_dest = tmp_path / "out.xls"
+    with pytest.raises(OSError, match="cut short"):
+        _download(path_dest=path_dest, cls_response=_response(bytes_body=b"ab", str_length="4"))
+    assert not path_dest.exists()
+
+
+def test_download_file_missing_header_is_not_checked(tmp_path: Path) -> None:
+    """Without ``Content-Length`` nothing is checked and the body is written.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    """
+    path_dest = tmp_path / "out.xls"
+    _download(path_dest=path_dest, cls_response=_response(bytes_body=b"ab", str_length=None))
+    assert path_dest.read_bytes() == b"ab"
