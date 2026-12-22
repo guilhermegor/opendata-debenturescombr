@@ -222,3 +222,70 @@ def test_read_primary_offers_reads_the_empty_date_placeholder_as_missing(tmp_pat
         fn_download=_download_with_empty_date,
     )
     assert pd.isna(df_offers.loc[0, "DATA_DE_REGISTRO_NA_CVM"])
+
+
+def _download_truncated(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Serve the fixture cut off before its ``Volume Total:`` line.
+
+    Parameters
+    ----------
+    str_url : str
+        Ignored.
+    path_dest : pathlib.Path
+        Where the cache layer wants the bytes.
+    int_timeout_s : int
+        Ignored.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``, now holding the truncated fixture.
+    """
+    bytes_raw = PATH_FIXTURE.read_bytes()
+    path_dest.write_bytes(bytes_raw.split(b"\t\t\t\t\tVolume Total:")[0])
+    return path_dest
+
+
+def _download_empty_period(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Serve the real export of a period without offers (header and total only).
+
+    Parameters
+    ----------
+    str_url : str
+        Ignored.
+    path_dest : pathlib.Path
+        Where the cache layer wants the bytes.
+    int_timeout_s : int
+        Ignored.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``, now holding the empty-period fixture.
+    """
+    shutil.copy(PATH_FIXTURE.with_name("volumeporperiodo_e_empty.txt"), path_dest)
+    return path_dest
+
+
+def test_read_primary_offers_refuses_an_export_without_the_total_line(tmp_path: Path) -> None:
+    """A download cut before ``Volume Total:`` is an error, not a short result."""
+    with pytest.raises(ValueError, match="Volume Total"):
+        read_primary_offers(
+            dt_start=DT_START,
+            dt_end=DT_END,
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=_download_truncated,
+        )
+
+
+def test_read_primary_offers_empty_period_keeps_the_typed_dtypes(tmp_path: Path) -> None:
+    """A period without offers is a zero-row frame; the date column is typed like a full one."""
+    df_empty = read_primary_offers(
+        dt_start=DT_START,
+        dt_end=DT_END,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_download_empty_period,
+    )
+    assert (len(df_empty), df_empty["DATA_DE_EMISSAO"].dtype) == (0, object)

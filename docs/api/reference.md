@@ -114,7 +114,9 @@ intervalo em `$XDG_CACHE_HOME/opendata-debenturescombr`), descarta o título e a
 `Volume Total:` e devolve uma linha por debênture. As colunas seguem os rótulos da fonte em
 UPPER_SNAKE (`CODIGO_DO_ATIVO`, `EMISSOR`, `SITUACAO`, `VOLUME_EM_MOEDA_DA_EPOCA`, ...): datas
 como `date`, o volume como `Decimal`, seguidas das colunas de proveniência `url` e `updated_at`.
-Levanta `ValueError` quando `dt_start` é posterior a `dt_end`.
+Levanta `ValueError` quando `dt_start` é posterior a `dt_end` ou quando a exportação não traz a
+linha `Volume Total:` (download truncado). Um período sem ofertas devolve um quadro sem linhas,
+com as colunas já tipadas (datas como `date`, volume como `Decimal`).
 
 ```python
 from datetime import date

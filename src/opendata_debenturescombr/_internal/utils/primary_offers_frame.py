@@ -59,6 +59,8 @@ def _drop_total_line(df_text: pd.DataFrame) -> pd.DataFrame:
     ser_footer = ser_no_code & ser_marker
     if (ser_no_code & ~ser_footer).any():
         raise ValueError("SND primary-offer row without a debenture code that is not the total")
+    if not ser_footer.any():
+        raise ValueError("SND primary-offer export has no Volume Total line (truncated download)")
     return df_text.loc[~ser_no_code].reset_index(drop=True)
 
 
@@ -90,4 +92,12 @@ def normalise_primary_offers(df_raw: pd.DataFrame) -> pd.DataFrame:
         .apply(_clean_text)
     )
     df_rows = _drop_total_line(df_text)
-    return df_rows.apply(lambda ser_col: _DICT_PARSERS.get(str(ser_col.name), _identity)(ser_col))
+    # Built column by column: DataFrame.apply returns a zero-row frame unchanged, which would
+    # leave an empty period with raw text dtypes.
+    return pd.DataFrame(
+        {
+            str_col: _DICT_PARSERS.get(str(str_col), _identity)(df_rows[str_col])
+            for str_col in df_rows.columns
+        },
+        index=df_rows.index,
+    )
