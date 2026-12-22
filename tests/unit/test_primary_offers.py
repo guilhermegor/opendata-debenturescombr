@@ -45,6 +45,27 @@ def _fake_download(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> 
     return path_dest
 
 
+def _download_without_a_code(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Serve the fixture with the first debenture's code blanked.
+
+    Parameters
+    ----------
+    str_url : str
+        Ignored.
+    path_dest : pathlib.Path
+        Where the cache layer wants the bytes.
+    int_timeout_s : int
+        Ignored.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``, now holding the altered fixture.
+    """
+    path_dest.write_bytes(PATH_FIXTURE.read_bytes().replace(b"\nASBA11\t", b"\n\t"))
+    return path_dest
+
+
 def _body_lines() -> list[str]:
     """Return the fixture's lines from the header on (header, debentures, total line)."""
     bytes_body = strip_preamble(
@@ -148,6 +169,18 @@ def test_read_primary_offers_stamps_the_requested_url(df_offers: pd.DataFrame) -
     assert set(df_offers["url"]) == {
         URL_PRIMARY_OFFERS.format(dt_start="01%2F12%2F2026", dt_end="17%2F12%2F2026")
     }
+
+
+def test_read_primary_offers_refuses_a_row_without_a_code(tmp_path: Path) -> None:
+    """A debenture line whose code is blank is not silently taken for the total line."""
+    with pytest.raises(ValueError, match="without a debenture code"):
+        read_primary_offers(
+            dt_start=DT_START,
+            dt_end=DT_END,
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=_download_without_a_code,
+        )
 
 
 def test_read_primary_offers_rejects_an_inverted_range(tmp_path: Path) -> None:

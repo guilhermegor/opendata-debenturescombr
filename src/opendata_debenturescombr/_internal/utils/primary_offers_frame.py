@@ -19,6 +19,8 @@ from opendata_debenturescombr._internal.utils.typing import type_checker
 
 _SET_MISSING = frozenset({"", "-"})
 STR_KEY_COL = "CODIGO_DO_ATIVO"
+STR_FOOTER_COL = "DATA_DE_REGISTRO_NA_CVM"
+STR_FOOTER_MARKER = "Volume Total:"
 TUPLE_DATE_COLS = ("DATA_DE_EMISSAO", "DATA_DE_REGISTRO_NO_SND", "DATA_DE_REGISTRO_NA_CVM")
 TUPLE_DECIMAL_COLS = ("VOLUME_EM_MOEDA_DA_EPOCA",)
 
@@ -49,6 +51,16 @@ _DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
 
 
 @type_checker
+def _drop_total_line(df_text: pd.DataFrame) -> pd.DataFrame:
+    """Drop the ``Volume Total:`` line; any other row without a code is a layout change."""
+    ser_no_code = df_text[STR_KEY_COL].isna()
+    ser_footer = ser_no_code & (df_text[STR_FOOTER_COL] == STR_FOOTER_MARKER)
+    if (ser_no_code & ~ser_footer).any():
+        raise ValueError("SND primary-offer row without a debenture code that is not the total")
+    return df_text.loc[~ser_no_code].reset_index(drop=True)
+
+
+@type_checker
 def normalise_primary_offers(df_raw: pd.DataFrame) -> pd.DataFrame:
     """Rename the export to UPPER_SNAKE, drop its total line and type dates and volume.
 
@@ -67,12 +79,13 @@ def normalise_primary_offers(df_raw: pd.DataFrame) -> pd.DataFrame:
     Raises
     ------
     ValueError
-        When a date or volume cell holds text of another shape (the layout changed).
+        When a row has no debenture code and is not the ``Volume Total:`` line, or a date
+        or volume cell holds text of another shape (the layout changed).
     """
     df_text = (
         df_raw.loc[:, ~df_raw.columns.str.startswith("Unnamed:")]
         .rename(columns=upper_snake)
         .apply(_clean_text)
     )
-    df_rows = df_text.loc[df_text[STR_KEY_COL].notna()].reset_index(drop=True)
+    df_rows = _drop_total_line(df_text)
     return df_rows.apply(lambda ser_col: _DICT_PARSERS.get(str(ser_col.name), _identity)(ser_col))
