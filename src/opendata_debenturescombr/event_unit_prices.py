@@ -1,8 +1,14 @@
 """SND event unit prices: one row per event and asset (``pudeeventos_e.asp``).
 
 The *Sistema Nacional de Debêntures* publishes the unit price (PU) of every financial event
-as one tab-separated latin-1 export, regenerated on every request; the reader caches one
-download per reference day.
+as one tab-separated latin-1 export, regenerated on every request. The URL takes no parameters
+and always answers with the whole history, not one day (measured 2026-12-22: about 142 000
+rows from 2001-02-01, 8.6 MB, ``Registrado`` and ``Excluído`` events together).
+
+The reader caches one download per run day: a day's first answer is kept, so a morning read
+still shows ``AGUARDANDO HORÁRIO LIMITE PARA LANCAMENTO DO PU`` in ``LIQUIDACAO`` for events
+released later that day (``bool_use_cache=False`` refreshes). The export has no closing legend,
+so a cut-off is detected only when its last line is unterminated.
 """
 
 from __future__ import annotations
@@ -32,13 +38,48 @@ from opendata_debenturescombr._internal.utils.provenance import (
     stamp_provenance,
 )
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
-from opendata_debenturescombr._internal.utils.tabular_reader import read_table
+from opendata_debenturescombr._internal.utils.tabular_reader import (
+    ContractError,
+    read_table,
+)
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
 URL_EVENT_UNIT_PRICES = (
     "https://www.debentures.com.br/exploreosnd/consultaadados/eventosfinanceiros/pudeeventos_e.asp"
 )
+
+
+@type_checker
+def _parse_export(path_export: Path) -> pd.DataFrame:
+    """Read the cached export into the typed frame, without provenance columns."""
+    bytes_body = strip_preamble(
+        path_export.read_bytes(), str_first_label=STR_FIRST_LABEL_EVENT_UNIT_PRICES
+    )
+    if not bytes_body.endswith(b"\n"):
+        raise ValueError("SND event unit prices export ends mid-line: cut off")
+    with tempfile.TemporaryDirectory() as str_tmp:
+        path_body = Path(str_tmp) / "body.csv"
+        path_body.write_bytes(drop_trailing_tab(bytes_body))
+        df_raw = read_table(
+            path_body,
+            str_sheet="",
+            dict_dtypes=dict.fromkeys(CONTRACT_EVENT_UNIT_PRICES.tuple_required, "str"),
+            cls_contract=CONTRACT_EVENT_UNIT_PRICES,
+            str_csv_sep="\t",
+            str_encoding=STR_SND_ENCODING,
+        )
+    return normalise_event_unit_prices(df_raw)
+
+
+@type_checker
+def _parse_or_evict(path_export: Path) -> pd.DataFrame:
+    """Parse the cached export, deleting it from the cache when the source refuses parsing."""
+    try:
+        return _parse_export(path_export)
+    except (ValueError, ContractError):
+        path_export.unlink(missing_ok=True)
+        raise
 
 
 @type_checker
@@ -56,7 +97,8 @@ def read_event_unit_prices(
     Parameters
     ----------
     dt_reference : datetime.date, optional
-        The day keying the daily cache; defaults to today.
+        The day keying the daily cache; defaults to today. It does not select data: the URL is
+        constant, so a past day still gets the current export, stored under that day's key.
     path_cache_dir : pathlib.Path, optional
         Directory for the daily cache; defaults to ``$XDG_CACHE_HOME/opendata-debenturescombr``.
     bool_use_cache : bool, optional
@@ -67,7 +109,8 @@ def read_event_unit_prices(
     Returns
     -------
     pd.DataFrame
-        One row per event and asset, columns named after the source labels in UPPER_SNAKE
+        One row per event and asset over the whole history, columns named after the source
+        labels in UPPER_SNAKE
         (``DATA``, ``ATIVO``, ``TIPO_DE_EVENTO``, ``PU_DE_EVENTO``, ``SITUACAO``,
         ``LIQUIDACAO``), ``DATA`` as ``date``, ``PU_DE_EVENTO`` as ``Decimal``, then the
         provenance columns.
@@ -75,7 +118,11 @@ def read_event_unit_prices(
     Raises
     ------
     ValueError
-        When the export has no header row or the date or PU holds text of another shape.
+        When the export has no header row, ends mid-line, or the date or PU holds text of
+        another shape. A refused export is deleted from the cache first, so a retry downloads
+        it again. A header-only export returns an empty typed frame.
+    ContractError
+        When the header does not match the pinned contract; the export is evicted the same way.
     """
     path_export = download_daily(
         URL_EVENT_UNIT_PRICES,
@@ -86,22 +133,9 @@ def read_event_unit_prices(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    bytes_body = drop_trailing_tab(
-        strip_preamble(path_export.read_bytes(), str_first_label=STR_FIRST_LABEL_EVENT_UNIT_PRICES)
-    )
-    with tempfile.TemporaryDirectory() as str_tmp:
-        path_body = Path(str_tmp) / "body.csv"
-        path_body.write_bytes(bytes_body)
-        df_raw = read_table(
-            path_body,
-            str_sheet="",
-            dict_dtypes=dict.fromkeys(CONTRACT_EVENT_UNIT_PRICES.tuple_required, "str"),
-            cls_contract=CONTRACT_EVENT_UNIT_PRICES,
-            str_csv_sep="\t",
-            str_encoding=STR_SND_ENCODING,
-        )
+    df_typed = _parse_or_evict(path_export)
     return stamp_provenance(
-        normalise_event_unit_prices(df_raw),
+        df_typed,
         str_url=URL_EVENT_UNIT_PRICES,
         cls_contract=CONTRACT_EVENT_UNIT_PRICES,
         str_content_hash=hash_artifact(path_export),

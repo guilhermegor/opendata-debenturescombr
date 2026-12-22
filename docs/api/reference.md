@@ -170,6 +170,14 @@ evento e ativo. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`DATA`, `
 `TIPO_DE_EVENTO`, `PU_DE_EVENTO`, `SITUACAO`, `LIQUIDACAO`): `DATA` como `date`, `PU_DE_EVENTO`
 como `Decimal`, seguidas das colunas de proveniência `url` e `updated_at`.
 
+A URL não aceita parâmetros e devolve o histórico inteiro (medido em 2026-12-22: cerca de
+142 mil linhas desde 2001-02-01, eventos `Registrado` e `Excluído`), não um único dia;
+`dt_reference` só define a chave do cache. A primeira resposta do dia é mantida: uma leitura de
+manhã ainda traz `AGUARDANDO HORÁRIO LIMITE PARA LANCAMENTO DO PU` em `LIQUIDACAO` para
+eventos liberados depois. Use `bool_use_cache=False` para atualizar. Uma exportação cortada no
+meio de uma linha, ou fora do contrato, levanta erro e sai do cache; uma exportação só com
+cabeçalho devolve um quadro vazio com os tipos.
+
 ```python
 from opendata_debenturescombr import read_event_unit_prices
 

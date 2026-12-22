@@ -9,3 +9,6 @@ export (`pudeeventos_e.asp`).
 - [x] Type the date and the PU as `Decimal`; blank and `-` become missing
 - [x] Stamp provenance (`url`, `updated_at`)
 - [x] Document the public reader in `docs/api/reference.md`
+- [x] Refuse a cut-off export (last line unterminated) and evict it from the cache
+- [x] Keep typed columns for a header-only export
+- [x] Document the whole-history scope and the intraday cache limit
