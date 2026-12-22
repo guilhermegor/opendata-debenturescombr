@@ -48,6 +48,53 @@ URL_INSTITUICOES_DEPOSITARIAS = _URL_BASE + "instituicoesdepositarias_e.asp"
 
 
 @type_checker
+def _decode_whole(path_export: Path) -> str:
+    r"""Decode the cached export, refusing one that was cut off mid-line.
+
+    Every line ends in ``\r\n``; the coordenadores export also ends with one lone ``;`` (the
+    opening wrapper of a cell that never comes), which is dropped before the check.
+
+    Parameters
+    ----------
+    path_export : pathlib.Path
+        The cached export.
+
+    Returns
+    -------
+    str
+        The decoded text.
+
+    Raises
+    ------
+    ValueError
+        When the text does not end at a line boundary.
+    """
+    str_text = path_export.read_bytes().decode(STR_SND_ENCODING)
+    if not str_text.rstrip(";").endswith("\n"):
+        raise ValueError("SND participant export ends mid-line: cut off")
+    return str_text
+
+
+@type_checker
+def _parse_export(path_export: Path) -> pd.DataFrame:
+    """Parse the cached export, refusing one that holds no participant row."""
+    df_rows = build_participants_frame(_decode_whole(path_export))
+    if df_rows.empty:
+        raise ValueError("SND participant export holds no participant row")
+    return df_rows
+
+
+@type_checker
+def _parse_or_evict(path_export: Path) -> pd.DataFrame:
+    """Parse the cached export, deleting it from the cache when the source refuses parsing."""
+    try:
+        return _parse_export(path_export)
+    except ValueError:
+        path_export.unlink(missing_ok=True)
+        raise
+
+
+@type_checker
 def _read_register(
     str_url: str,
     *,
@@ -88,7 +135,7 @@ def _read_register(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    df_rows = build_participants_frame(path_export.read_bytes().decode(STR_SND_ENCODING))
+    df_rows = _parse_or_evict(path_export)
     return stamp_provenance(
         df_rows,
         str_url=str_url,
@@ -133,7 +180,10 @@ def read_agentes_fiduciarios(
     Raises
     ------
     ValueError
-        When a contact line carries a label other than ``Contato`` or ``Telefone``.
+        When the export ends mid-line, holds no participant row, or breaks the block layout
+        (a label other than ``Contato``/``Telefone``, a line with more than two tabs, a header
+        other than ``Emissores/Ativos/Situação``, a name or contact line out of place). A refused
+        export is deleted from the cache first, so a retry downloads it again.
     """
     return _read_register(
         URL_AGENTES_FIDUCIARIOS,
@@ -176,7 +226,10 @@ def read_bancos_mandatarios(
     Raises
     ------
     ValueError
-        When a contact line carries a label other than ``Contato`` or ``Telefone``.
+        When the export ends mid-line, holds no participant row, or breaks the block layout
+        (a label other than ``Contato``/``Telefone``, a line with more than two tabs, a header
+        other than ``Emissores/Ativos/Situação``, a name or contact line out of place). A refused
+        export is deleted from the cache first, so a retry downloads it again.
     """
     return _read_register(
         URL_BANCOS_MANDATARIOS,
@@ -221,7 +274,10 @@ def read_coordenadores(
     Raises
     ------
     ValueError
-        When a contact line carries a label other than ``Contato`` or ``Telefone``.
+        When the export ends mid-line, holds no participant row, or breaks the block layout
+        (a label other than ``Contato``/``Telefone``, a line with more than two tabs, a header
+        other than ``Emissores/Ativos/Situação``, a name or contact line out of place). A refused
+        export is deleted from the cache first, so a retry downloads it again.
     """
     return _read_register(
         URL_COORDENADORES,
@@ -267,7 +323,10 @@ def read_instituicoes_depositarias(
     Raises
     ------
     ValueError
-        When a contact line carries a label other than ``Contato`` or ``Telefone``.
+        When the export ends mid-line, holds no participant row, or breaks the block layout
+        (a label other than ``Contato``/``Telefone``, a line with more than two tabs, a header
+        other than ``Emissores/Ativos/Situação``, a name or contact line out of place). A refused
+        export is deleted from the cache first, so a retry downloads it again.
     """
     return _read_register(
         URL_INSTITUICOES_DEPOSITARIAS,

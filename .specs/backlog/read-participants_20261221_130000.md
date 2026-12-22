@@ -8,3 +8,4 @@ Ledger for the four readers of the debentures.com.br participant exports
 - [x] Strip the `;` cell wrapper of the coordenadores export
 - [x] Stamp provenance (`url`, `updated_at`)
 - [x] Document the public readers in `docs/api/reference.md`
+- [x] Refuse a cut-off, row-less or off-layout export and evict it from the cache

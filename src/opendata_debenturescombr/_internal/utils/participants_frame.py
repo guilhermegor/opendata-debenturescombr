@@ -80,10 +80,18 @@ def _kind(str_line: str) -> str:
     -------
     str
         ``"contact"``, ``"asset"``, ``"name"`` or ``"blank"``.
+
+    Raises
+    ------
+    ValueError
+        When the line has more than two tabs: no known line shape has them, so the layout
+        changed and the read must not guess.
     """
+    if str_line.count("\t") > max(_DICT_KIND_BY_TABS):
+        raise ValueError(f"unexpected tab count in the participant export: {str_line!r}")
     return (
         _DICT_KIND_BY_TABS.get(str_line.count("\t"))
-        or _DICT_KIND_BY_TEXT[bool(str_line.strip(" ;"))]
+        or _DICT_KIND_BY_TEXT[bool(str_line.strip(" ;\r"))]
     )
 
 
@@ -166,9 +174,18 @@ def _on_blank(cls_state: _State, *, str_line: str) -> None:
 
 @type_checker
 def _on_contact(cls_state: _State, *, str_line: str) -> None:
-    """Close the previous participant and open the one the contact line belongs to."""
+    """Close the previous participant and open the one the contact line belongs to.
+
+    Raises
+    ------
+    ValueError
+        When no name line is waiting above the contact line.
+    """
+    if cls_state.str_name is None:
+        raise ValueError("participant export: contact line without a name line above it")
     _flush(cls_state)
     cls_state.str_participant = cls_state.str_name
+    cls_state.str_name = None
     cls_state.dict_contact = _parse_contact(str_line)
     cls_state.bool_has_assets = False
 
@@ -182,12 +199,28 @@ def _add_asset(cls_state: _State, *, list_cells: list[str]) -> None:
 
 @type_checker
 def _skip_header(cls_state: _State, *, list_cells: list[str]) -> None:
-    """Skip the ``Emissores / Ativos / Situação`` header row repeated in every block."""
+    """Skip the ``Emissores / Ativos / Situação`` header row repeated in every block.
+
+    Raises
+    ------
+    ValueError
+        When the header cells are not the three known labels, in order.
+    """
+    if tuple(map(upper_snake, list_cells)) != TUPLE_ASSET_COLUMNS:
+        raise ValueError(f"unexpected asset header in the participant export: {list_cells}")
 
 
 @type_checker
 def _on_asset(cls_state: _State, *, str_line: str) -> None:
-    """Route an asset line to the header skipper or to the row builder."""
+    """Route an asset line to the header skipper or to the row builder.
+
+    Raises
+    ------
+    ValueError
+        When a name line sits unclaimed between a participant and its assets (no contact line).
+    """
+    if cls_state.str_participant is not None and cls_state.str_name is not None:
+        raise ValueError("participant export: name line without a contact line")
     list_cells = [_clean(str_cell) for str_cell in str_line.split("\t")]
     dict_route = {True: _skip_header, False: _add_asset}
     dict_route[upper_snake(list_cells[0]) == TUPLE_ASSET_COLUMNS[0]](
@@ -222,7 +255,7 @@ def parse_participants(str_text: str) -> list[dict[str, str | None]]:
         Rows keyed by ``TUPLE_PARTICIPANT_COLUMNS``.
     """
     cls_state = _State()
-    for str_line in str_text.splitlines():
+    for str_line in str_text.split("\n"):
         _DICT_HANDLERS[_kind(str_line)](cls_state, str_line=str_line)
     _flush(cls_state)
     return cls_state.list_rows

@@ -5,6 +5,7 @@ from datetime import date
 from functools import partial
 from pathlib import Path
 import shutil
+from unittest.mock import MagicMock
 
 import pandas as pd
 import pytest
@@ -142,12 +143,25 @@ def test_agentes_stamps_the_source_url(df_agentes: pd.DataFrame) -> None:
     assert set(df_agentes["url"]) == {URL_AGENTES_FIDUCIARIOS}
 
 
-def test_bancos_block_has_one_participant(tmp_path: Path) -> None:
-    """The fixture's single block names one participant."""
+def test_bancos_second_block_has_its_own_participant_and_contact(tmp_path: Path) -> None:
+    """The second block's first asset carries the second name and contact, not the first's."""
     df_bancos = _reader(
         read_bancos_mandatarios, str_name="bancosmandatarios_e.txt", tmp_path=tmp_path
     )
-    assert df_bancos["INFERIDO_PARTICIPANTE"].is_unique is False
+    ser_row = df_bancos.loc[df_bancos["ATIVOS"] == "BLOC11"].iloc[0]
+    assert (ser_row["INFERIDO_PARTICIPANTE"], ser_row["CONTATO"], ser_row["TELEFONE"]) == (
+        "BANCO ARBI S/A",
+        "Marlene",
+        "(0021) .-.",
+    )
+
+
+def test_bancos_first_block_keeps_three_assets(tmp_path: Path) -> None:
+    """Exactly the three assets listed under the first name belong to it."""
+    df_bancos = _reader(
+        read_bancos_mandatarios, str_name="bancosmandatarios_e.txt", tmp_path=tmp_path
+    )
+    assert (df_bancos["INFERIDO_PARTICIPANTE"] == "BANCO AMERICA DO SUL S/A").sum() == 3
 
 
 def test_coordenadores_strip_the_semicolon_wrapper(tmp_path: Path) -> None:
@@ -183,3 +197,134 @@ def test_parse_unknown_contact_label_raises() -> None:
     """A new label means the layout changed: the parser must not guess."""
     with pytest.raises(ValueError, match="unknown contact label"):
         parse_participants("NOME\r\nEmail:x\tTelefone:y\r\n")
+
+
+def test_parse_depositarias_orphan_assets_then_a_block() -> None:
+    """Assets before any block stay unowned; the first named block owns only what follows."""
+    str_text = (
+        "Relação\r\nAAA\tAAA11\tX\r\nNOME\r\nContato:c\tTelefone:t\r\n\r\n"
+        "Emissores\tAtivos\tSituação\r\nBBB\tBBB11\tY\r\n"
+    )
+    assert [(d["INFERIDO_PARTICIPANTE"], d["ATIVOS"]) for d in parse_participants(str_text)] == [
+        (None, "AAA11"),
+        ("NOME", "BBB11"),
+    ]
+
+
+def test_parse_strips_the_wrapper_from_every_coordenadores_cell() -> None:
+    """``;`` leaves EMISSORES, ATIVOS and SITUACAO, and the wrapped header is skipped."""
+    str_text = (
+        "NOME\r\n;CONTATO:c\t;TELEFONE:t;\r\n\r\n;EMISSORES\t;ATIVOS\t;SITUAÇÃO\r\n"
+        ";EMP\t;EMP11\t;Registrado\r\n"
+    )
+    list_rows = parse_participants(str_text)
+    assert [d["EMISSORES"] + d["ATIVOS"] + d["SITUACAO"] for d in list_rows] == [
+        "EMPEMP11Registrado"
+    ]
+
+
+def test_parse_name_without_contact_line_raises() -> None:
+    """Assets under a name with no contact line must not go to the previous participant."""
+    str_text = "A\r\nContato:c\tTelefone:t\r\n\r\nB\r\nEMP\tEMP11\tX\r\n"
+    with pytest.raises(ValueError, match="without a contact line"):
+        parse_participants(str_text)
+
+
+def test_parse_contact_without_name_raises() -> None:
+    """A second contact line must not reuse the previous name."""
+    str_text = "A\r\nContato:c\tTelefone:t\r\nContato:c\tTelefone:t\r\n"
+    with pytest.raises(ValueError, match="without a name"):
+        parse_participants(str_text)
+
+
+def test_parse_extra_tab_raises() -> None:
+    """A line with three tabs is not a known shape."""
+    with pytest.raises(ValueError, match="tab count"):
+        parse_participants("A\r\nContato:c\tTelefone:t\r\nEMP\tEMP11\tX\t\r\n")
+
+
+def test_parse_renamed_asset_header_raises() -> None:
+    """A swapped header must fail instead of shifting the columns."""
+    str_text = "A\r\nContato:c\tTelefone:t\r\nEmissores\tSituação\tAtivos\r\n"
+    with pytest.raises(ValueError, match="asset header"):
+        parse_participants(str_text)
+
+
+def test_parse_keeps_a_next_line_character_inside_a_cell() -> None:
+    """The latin-1 ellipsis (U+0085) is not a line break."""
+    str_text = "A\r\nContato:c\tTelefone:t\r\nEmissores\tAtivos\tSituação\r\nE\x85P\tX11\tS\r\n"
+    assert parse_participants(str_text)[0]["EMISSORES"] == "E\x85P"
+
+
+def _write_bytes(
+    str_url: str, *, path_dest: Path, int_timeout_s: int = 0, bytes_body: bytes
+) -> Path:
+    """Stand in for the download seam by writing fixed bytes.
+
+    Parameters
+    ----------
+    str_url : str
+        Ignored; the seam's URL argument.
+    path_dest : pathlib.Path
+        Where the cache layer wants the bytes.
+    int_timeout_s : int
+        Ignored; the seam's timeout argument.
+    bytes_body : bytes
+        What the "server" returns.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``, now holding the bytes.
+    """
+    path_dest.write_bytes(bytes_body)
+    return path_dest
+
+
+def _cached(tmp_path: Path) -> list[Path]:
+    """List the cache entries left under ``tmp_path``."""
+    return [p for p in tmp_path.rglob("*") if p.is_file()]
+
+
+@pytest.mark.parametrize(
+    "bytes_body",
+    [
+        b"NOME\r\nContato:c\tTele",
+        b"<html>erro</html>\r\n",
+        b"A\r\nContato:c\tTelefone:t\r\nX\tY\tZ\tW\r\n",
+    ],
+    ids=["cut_off", "html_page", "bad_layout"],
+)
+def test_refused_export_raises_and_is_evicted(*, tmp_path: Path, bytes_body: bytes) -> None:
+    """A cut-off, row-less or malformed export raises and leaves nothing in the cache."""
+    with pytest.raises(ValueError, match="participant"):
+        read_agentes_fiduciarios(
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_write_bytes, bytes_body=bytes_body),
+        )
+    assert _cached(tmp_path) == []
+
+
+def test_reader_requests_the_literal_url(tmp_path: Path) -> None:
+    """The download seam receives the exact export URL."""
+    bytes_body = (PATH_FIXTURES / "agentesfiduciarios_e.txt").read_bytes()
+    mock_download = MagicMock(wraps=partial(_write_bytes, bytes_body=bytes_body))
+    read_agentes_fiduciarios(
+        dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=mock_download
+    )
+    assert mock_download.call_args.kwargs["str_url"] == (
+        "https://www.debentures.com.br/exploreosnd/consultaadados/participantes/"
+        "agentesfiduciarios_e.asp"
+    )
+
+
+def test_coordenadores_trailing_lone_wrapper_is_not_a_cut(tmp_path: Path) -> None:
+    """The real export ends with a lone ``;`` after the last line break and must still read."""
+    bytes_body = (PATH_FIXTURES / "coordenadores_e.txt").read_bytes() + b";"
+    df_coord = read_coordenadores(
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_write_bytes, bytes_body=bytes_body),
+    )
+    assert len(df_coord) > 0
