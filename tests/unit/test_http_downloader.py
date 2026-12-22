@@ -1,6 +1,6 @@
 """Unit tests for the Content-Length check in ``download_file`` (network mocked)."""
 
-from http.client import BadStatusLine, HTTPResponse, IncompleteRead, LineTooLong
+from http.client import BadStatusLine, CannotSendRequest, HTTPResponse, IncompleteRead, LineTooLong
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -223,3 +223,21 @@ def test_download_file_over_long_length_is_not_checked(tmp_path: Path) -> None:
     path_dest = tmp_path / "out.xls"
     _download(path_dest=path_dest, cls_response=_response(bytes_body=b"ab", str_length="9" * 5000))
     assert path_dest.read_bytes() == b"ab"
+
+
+def test_download_file_improper_connection_state_is_not_retried(tmp_path: Path) -> None:
+    """An ``ImproperConnectionState`` error propagates after a single attempt.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    """
+    with (
+        patch.object(mod, "_assert_url_allowed"),
+        patch.object(mod._OPENER, "open", side_effect=CannotSendRequest()) as mock_open,
+        patch("time.sleep"),
+        pytest.raises(CannotSendRequest),
+    ):
+        mod.download_file("https://x.test/a", path_dest=tmp_path / "out.xls")
+    assert mock_open.call_count == 1
