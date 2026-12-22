@@ -2,7 +2,7 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
-from .characteristics import URL_CHARACTERISTICS, read_characteristics
+from .characteristics import URL_CHARACTERISTICS, URL_CHARACTERISTICS_PRIVATE, read_characteristics
 
 
 try:
@@ -15,4 +15,5 @@ __all__ = [
     "__version__",
     "read_characteristics",
     "URL_CHARACTERISTICS",
+    "URL_CHARACTERISTICS_PRIVATE",
 ]

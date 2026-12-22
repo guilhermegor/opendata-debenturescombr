@@ -11,7 +11,7 @@ Interface pública desta biblioteca.
 Lê o cadastro de debêntures do SND (exportação "Características" de
 <https://www.debentures.com.br>).
 
-### `read_characteristics(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+### `read_characteristics(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, bool_private=False, fn_download=download_file) -> pd.DataFrame`
 
 Baixa a exportação do dia (com cache diário em `$XDG_CACHE_HOME/opendata-debenturescombr`),
 descarta o preâmbulo de texto livre, valida as 85 colunas da fonte e devolve uma linha por
@@ -22,15 +22,53 @@ nominais como `Decimal`, seguidas das colunas de proveniência `url`, `updated_a
 segue a fonte em cada coluna: vírgula na maioria, ponto em
 `PERCENTUAL_MULTIPLICADOR_RENTABILIDADE` e `AMORTIZACAO_TAXA`; outro formato gera erro.
 
+O argumento `bool_private` escolhe a população, e as duas têm o mesmo cabeçalho e o mesmo
+contrato:
+
+| Chamada | População | URL gravada em `url` |
+|---------|-----------|----------------------|
+| `read_characteristics()` | debêntures públicas | `URL_CHARACTERISTICS` |
+| `read_characteristics(bool_private=True)` | debêntures privadas | `URL_CHARACTERISTICS_PRIVATE` |
+
+Uma debênture é pública ou privada, nunca as duas: para ter todos os códigos, concatene as duas
+leituras. O cache diário tem uma chave por população, então uma leitura nunca serve a outra.
+
 ```python
+import pandas as pd
+
 from opendata_debenturescombr import read_characteristics
 
-df_debentures = read_characteristics()
+df_publicas = read_characteristics()
+df_privadas = read_characteristics(bool_private=True)
+df_todas = pd.concat([df_publicas, df_privadas], ignore_index=True)
 ```
+
+A fonte não marca a população no arquivo: as duas exportações têm o mesmo preâmbulo e as
+mesmas colunas. Se o SND deixar de respeitar `tip_deb=privadas` e devolver as públicas, o
+leitor não tem como perceber. Ao juntar as duas leituras, confira que nenhum código se repete:
+
+```python
+set_repetidos = set(df_publicas["CODIGO_DO_ATIVO"]) & set(df_privadas["CODIGO_DO_ATIVO"])
+if set_repetidos:
+    raise ValueError(f"as duas populações compartilham códigos: {sorted(set_repetidos)[:5]}")
+```
+
+**Aviso da fonte.** A própria exportação abre com a linha "PARA CONSULTAR CARACTERISTICAS E
+DOCUMENTOS DE DEBENTURES, ACESSE DATA.ANBIMA.COM.BR. EM CASO DE DUVIDAS, ENTRE EM CONTATO VIA
+FALE CONOSCO.". Mesmo assim, o cadastro do SND ainda é servido por essa exportação: em
+21/12/2026 ela devolveu as duas populações. Está previsto que, se a fonte for
+descontinuada, o leitor continue no pacote, com um aviso na documentação e um alerta em tempo de
+execução; hoje nada disso é emitido.
 
 ### `URL_CHARACTERISTICS`
 
-A URL da exportação lida por `read_characteristics`, gravada na coluna `url` de cada linha.
+A URL da exportação das debêntures públicas lida por `read_characteristics`, gravada na coluna
+`url` de cada linha.
+
+### `URL_CHARACTERISTICS_PRIVATE`
+
+A URL da exportação das debêntures privadas (`tip_deb=privadas`), lida por
+`read_characteristics(bool_private=True)` e gravada na coluna `url` de cada linha.
 
 ---
 
