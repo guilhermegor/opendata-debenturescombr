@@ -245,7 +245,8 @@ def _fetch_bytes(
 def _read_complete(cls_response: HTTPResponse, *, str_url: str) -> bytes:
     """Read the body and refuse one whose size differs from the declared ``Content-Length``.
 
-    A response without the header (chunked transfer) is not checked.
+    A response without a numeric header, or sent chunked (where the length is ignored), is not
+    compared; ``http.client`` still raises ``IncompleteRead`` on a cut chunked body.
 
     Parameters
     ----------
@@ -265,8 +266,9 @@ def _read_complete(cls_response: HTTPResponse, *, str_url: str) -> bytes:
         If the header is present and does not equal the bytes read.
     """
     bytes_body = cls_response.read()
-    str_declared = cls_response.headers.get("Content-Length")
-    if str_declared is not None and int(str_declared) != len(bytes_body):
+    str_declared = cls_response.headers.get("Content-Length", "")
+    is_chunked = cls_response.headers.get("Transfer-Encoding") is not None
+    if str_declared.isdigit() and not is_chunked and int(str_declared) != len(bytes_body):
         raise OSError(
             f"Download cut short for {str_url!r}: got {len(bytes_body)} of {str_declared} bytes"
         )

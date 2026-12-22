@@ -1,6 +1,6 @@
 """Unit tests for the Content-Length check in ``download_file`` (network mocked)."""
 
-from http.client import HTTPResponse
+from http.client import HTTPResponse, IncompleteRead
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -107,4 +107,51 @@ def test_download_file_missing_header_is_not_checked(tmp_path: Path) -> None:
     """
     path_dest = tmp_path / "out.xls"
     _download(path_dest=path_dest, cls_response=_response(bytes_body=b"ab", str_length=None))
+    assert path_dest.read_bytes() == b"ab"
+
+
+def test_download_file_incomplete_read_raises_oserror(tmp_path: Path) -> None:
+    """An ``IncompleteRead`` from ``http.client`` is mapped to ``OSError``.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    """
+    cls_response = _response(bytes_body=b"", str_length="4")
+    cls_response.read.side_effect = IncompleteRead(b"ab", 2)
+    with pytest.raises(OSError, match="cut short"):
+        _download(path_dest=tmp_path / "out.xls", cls_response=cls_response)
+
+
+def test_download_file_short_then_complete_is_retried(tmp_path: Path) -> None:
+    """A short body is retried and the complete one is written.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    """
+    path_dest = tmp_path / "out.xls"
+    cls_short = _response(bytes_body=b"ab", str_length="4")
+    cls_full = _response(bytes_body=b"abcd", str_length="4")
+    with (
+        patch.object(mod, "_assert_url_allowed"),
+        patch.object(mod._OPENER, "open", side_effect=[cls_short, cls_full]),
+        patch("time.sleep"),
+    ):
+        mod.download_file("https://x.test/a", path_dest=path_dest)
+    assert path_dest.read_bytes() == b"abcd"
+
+
+def test_download_file_malformed_length_is_not_checked(tmp_path: Path) -> None:
+    """A non-numeric ``Content-Length`` skips the comparison instead of raising.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    """
+    path_dest = tmp_path / "out.xls"
+    _download(path_dest=path_dest, cls_response=_response(bytes_body=b"ab", str_length="4, 4"))
     assert path_dest.read_bytes() == b"ab"
