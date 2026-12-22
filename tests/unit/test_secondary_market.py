@@ -9,6 +9,9 @@ import pandas as pd
 import pytest
 
 from opendata_debenturescombr._internal.config.contracts import CONTRACT_SECONDARY_MARKET
+from opendata_debenturescombr._internal.utils.secondary_market_frame import (
+    normalise_secondary_market,
+)
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr.secondary_market import (
     URL_SECONDARY_MARKET,
@@ -163,3 +166,17 @@ def test_read_secondary_market_rejects_an_inverted_range(tmp_path: Path) -> None
     """A start after the end is a caller error, raised before any download."""
     with pytest.raises(ValueError, match="after dt_end"):
         read_secondary_market(dt_start=DT_END, dt_end=DT_START, path_cache_dir=tmp_path)
+
+
+@pytest.mark.parametrize("str_count", ["1.000", "10.000", "1.234", "1e3"])
+def test_normalise_secondary_market_rejects_a_non_digit_count(str_count: str) -> None:
+    """A dotted or exponent count is a layout change, never a silently rescaled integer."""
+    df_raw = pd.DataFrame({"Quantidade": [str_count]})
+    with pytest.raises(ValueError, match="plain digits"):
+        normalise_secondary_market(df_raw)
+
+
+def test_normalise_secondary_market_types_a_header_only_frame() -> None:
+    """A no-trades range keeps the documented ``Int64`` dtype instead of raw text."""
+    df_raw = pd.DataFrame({"Quantidade": pd.Series([], dtype="string")})
+    assert str(normalise_secondary_market(df_raw)["QUANTIDADE"].dtype) == "Int64"

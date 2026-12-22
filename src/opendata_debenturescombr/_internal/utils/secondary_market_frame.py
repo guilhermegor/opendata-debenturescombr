@@ -42,6 +42,9 @@ def _to_date(ser_text: pd.Series) -> pd.Series:
 @type_checker
 def _to_integer(ser_text: pd.Series) -> pd.Series:
     """Parse digits to nullable ``Int64`` (any other text raises)."""
+    ser_present = ser_text.dropna()
+    if not ser_present.str.fullmatch(r"\d+").all():
+        raise ValueError(f"column {ser_text.name}: counts must be plain digits")
     return pd.to_numeric(ser_text, errors="raise").astype("Int64")
 
 
@@ -79,4 +82,11 @@ def normalise_secondary_market(df_raw: pd.DataFrame) -> pd.DataFrame:
         When a date, count or price cell holds text of another shape (the layout changed).
     """
     df_text = df_raw.rename(columns=upper_snake).apply(_clean_text)
-    return df_text.apply(lambda ser_col: _DICT_PARSERS.get(str(ser_col.name), _identity)(ser_col))
+    # an explicit loop: DataFrame.apply returns the input untouched on a zero-row frame
+    return pd.DataFrame(
+        {
+            str_col: _DICT_PARSERS.get(str(str_col), _identity)(df_text[str_col])
+            for str_col in df_text.columns
+        },
+        index=df_text.index,
+    )
