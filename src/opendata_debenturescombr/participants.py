@@ -76,19 +76,19 @@ def _decode_whole(path_export: Path) -> str:
 
 
 @type_checker
-def _parse_export(path_export: Path) -> pd.DataFrame:
+def _parse_export(path_export: Path, *, bool_orphans: bool) -> pd.DataFrame:
     """Parse the cached export, refusing one that holds no participant row."""
-    df_rows = build_participants_frame(_decode_whole(path_export))
+    df_rows = build_participants_frame(_decode_whole(path_export), bool_orphans=bool_orphans)
     if df_rows.empty:
         raise ValueError("SND participant export holds no participant row")
     return df_rows
 
 
 @type_checker
-def _parse_or_evict(path_export: Path) -> pd.DataFrame:
+def _parse_or_evict(path_export: Path, *, bool_orphans: bool) -> pd.DataFrame:
     """Parse the cached export, deleting it from the cache when the source refuses parsing."""
     try:
-        return _parse_export(path_export)
+        return _parse_export(path_export, bool_orphans=bool_orphans)
     except ValueError:
         path_export.unlink(missing_ok=True)
         raise
@@ -103,6 +103,7 @@ def _read_register(
     path_cache_dir: Path | None,
     bool_use_cache: bool,
     fn_download: DownloadFn,
+    bool_orphans: bool = False,
 ) -> pd.DataFrame:
     """Download one register (daily cache), parse its blocks and stamp provenance.
 
@@ -120,6 +121,8 @@ def _read_register(
         ``False`` re-downloads even when the day's file is cached.
     fn_download : DownloadFn
         The download seam.
+    bool_orphans : bool, optional
+        Allow leading asset rows with no participant (instituições depositárias).
 
     Returns
     -------
@@ -135,7 +138,7 @@ def _read_register(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    df_rows = _parse_or_evict(path_export)
+    df_rows = _parse_or_evict(path_export, bool_orphans=bool_orphans)
     return stamp_provenance(
         df_rows,
         str_url=str_url,
@@ -331,6 +334,7 @@ def read_instituicoes_depositarias(
     return _read_register(
         URL_INSTITUICOES_DEPOSITARIAS,
         cls_contract=CONTRACT_INSTITUICOES_DEPOSITARIAS,
+        bool_orphans=True,
         dt_reference=dt_reference,
         path_cache_dir=path_cache_dir,
         bool_use_cache=bool_use_cache,

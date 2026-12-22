@@ -38,6 +38,8 @@ class _State(metaclass=TypeChecker):
     str_participant: str | None = None
     dict_contact: dict[str, str | None] = field(default_factory=dict)
     bool_has_assets: bool = False
+    bool_expect_header: bool = False
+    bool_orphans: bool = False
     list_rows: list[dict[str, str | None]] = field(default_factory=list)
 
 
@@ -90,8 +92,7 @@ def _kind(str_line: str) -> str:
     if str_line.count("\t") > max(_DICT_KIND_BY_TABS):
         raise ValueError(f"unexpected tab count in the participant export: {str_line!r}")
     return (
-        _DICT_KIND_BY_TABS.get(str_line.count("\t"))
-        or _DICT_KIND_BY_TEXT[bool(str_line.strip(" ;\r"))]
+        _DICT_KIND_BY_TABS.get(str_line.count("\t")) or _DICT_KIND_BY_TEXT[bool(_clean(str_line))]
     )
 
 
@@ -162,8 +163,53 @@ def _flush(cls_state: _State) -> None:
 
 
 @type_checker
+def _check_pending_name(cls_state: _State) -> None:
+    """Refuse a name line left without a contact line once a participant is open.
+
+    Before the first participant the pending name is the report title, which is legitimate.
+
+    Parameters
+    ----------
+    cls_state : _State
+        The parser state.
+
+    Raises
+    ------
+    ValueError
+        When a participant is open and a name line is still unclaimed.
+    """
+    if cls_state.str_participant is not None and cls_state.str_name is not None:
+        raise ValueError("participant export: name line without a contact line")
+
+
+@type_checker
+def _check_owner(cls_state: _State) -> None:
+    """Refuse an asset row that no participant owns, unless the export allows leading ones.
+
+    Parameters
+    ----------
+    cls_state : _State
+        The parser state.
+
+    Raises
+    ------
+    ValueError
+        When no participant is open and the export does not allow leading unowned assets.
+    """
+    if cls_state.str_participant is None and not cls_state.bool_orphans:
+        raise ValueError("participant export: asset row outside any participant block")
+
+
+@type_checker
 def _on_name(cls_state: _State, *, str_line: str) -> None:
-    """Remember the latest name line: the contact line right below it claims it."""
+    """Remember the latest name line: the contact line right below it claims it.
+
+    Raises
+    ------
+    ValueError
+        When a participant is open and an earlier name line is still unclaimed.
+    """
+    _check_pending_name(cls_state)
     cls_state.str_name = _clean(str_line)
 
 
@@ -188,44 +234,46 @@ def _on_contact(cls_state: _State, *, str_line: str) -> None:
     cls_state.str_name = None
     cls_state.dict_contact = _parse_contact(str_line)
     cls_state.bool_has_assets = False
+    cls_state.bool_expect_header = True
 
 
 @type_checker
 def _add_asset(cls_state: _State, *, list_cells: list[str]) -> None:
-    """Append the row of one asset served by the current participant."""
+    """Append the row of one asset served by the current participant.
+
+    Raises
+    ------
+    ValueError
+        When the row has no owner or follows a name line with no contact line.
+    """
+    _check_owner(cls_state)
+    _check_pending_name(cls_state)
     cls_state.bool_has_assets = True
     cls_state.list_rows.append(_row(cls_state, tuple_assets=tuple(list_cells)))
 
 
 @type_checker
 def _skip_header(cls_state: _State, *, list_cells: list[str]) -> None:
-    """Skip the ``Emissores / Ativos / Situação`` header row repeated in every block.
+    """Check and skip the ``Emissores / Ativos / Situação`` row that opens every block.
 
     Raises
     ------
     ValueError
-        When the header cells are not the three known labels, in order.
+        When the row is not the three known labels, in order.
     """
     if tuple(map(upper_snake, list_cells)) != TUPLE_ASSET_COLUMNS:
         raise ValueError(f"unexpected asset header in the participant export: {list_cells}")
+    cls_state.bool_expect_header = False
+
+
+_DICT_ASSET_ROUTE = {True: _skip_header, False: _add_asset}
 
 
 @type_checker
 def _on_asset(cls_state: _State, *, str_line: str) -> None:
-    """Route an asset line to the header skipper or to the row builder.
-
-    Raises
-    ------
-    ValueError
-        When a name line sits unclaimed between a participant and its assets (no contact line).
-    """
-    if cls_state.str_participant is not None and cls_state.str_name is not None:
-        raise ValueError("participant export: name line without a contact line")
+    """Route an asset line: the first one after a contact line is the header, the rest are rows."""
     list_cells = [_clean(str_cell) for str_cell in str_line.split("\t")]
-    dict_route = {True: _skip_header, False: _add_asset}
-    dict_route[upper_snake(list_cells[0]) == TUPLE_ASSET_COLUMNS[0]](
-        cls_state, list_cells=list_cells
-    )
+    _DICT_ASSET_ROUTE[cls_state.bool_expect_header](cls_state, list_cells=list_cells)
 
 
 _DICT_HANDLERS = {
@@ -237,38 +285,50 @@ _DICT_HANDLERS = {
 
 
 @type_checker
-def parse_participants(str_text: str) -> list[dict[str, str | None]]:
+def parse_participants(
+    str_text: str, *, bool_orphans: bool = False
+) -> list[dict[str, str | None]]:
     """Turn a participant export into one row per participant-asset pair.
 
     Single pass over the lines, O(n) time and O(1) state beyond the output; a participant
-    with no listed asset yields one row with empty asset columns, asset rows that precede
-    every name line yield rows with an empty participant.
+    with no listed asset yields one row with empty asset columns.
 
     Parameters
     ----------
     str_text : str
         The decoded export.
+    bool_orphans : bool, optional
+        ``True`` lets asset rows that precede every contact line through, with an empty
+        participant (the instituições depositárias export); otherwise they raise.
 
     Returns
     -------
     list of dict
         Rows keyed by ``TUPLE_PARTICIPANT_COLUMNS``.
+
+    Raises
+    ------
+    ValueError
+        When the block layout is broken, including a name line left unclaimed at the end.
     """
-    cls_state = _State()
+    cls_state = _State(bool_orphans=bool_orphans)
     for str_line in str_text.split("\n"):
         _DICT_HANDLERS[_kind(str_line)](cls_state, str_line=str_line)
+    _check_pending_name(cls_state)
     _flush(cls_state)
     return cls_state.list_rows
 
 
 @type_checker
-def build_participants_frame(str_text: str) -> pd.DataFrame:
+def build_participants_frame(str_text: str, *, bool_orphans: bool = False) -> pd.DataFrame:
     """Parse a participant export into a text-typed frame, one row per participant-asset pair.
 
     Parameters
     ----------
     str_text : str
         The decoded export.
+    bool_orphans : bool, optional
+        Allow leading asset rows with no participant; see :func:`parse_participants`.
 
     Returns
     -------
@@ -276,5 +336,7 @@ def build_participants_frame(str_text: str) -> pd.DataFrame:
         Columns ``TUPLE_PARTICIPANT_COLUMNS``, all nullable ``string``.
     """
     return pd.DataFrame(
-        parse_participants(str_text), columns=list(TUPLE_PARTICIPANT_COLUMNS), dtype="string"
+        parse_participants(str_text, bool_orphans=bool_orphans),
+        columns=list(TUPLE_PARTICIPANT_COLUMNS),
+        dtype="string",
     )
