@@ -19,6 +19,7 @@ from http import HTTPStatus
 from http.client import HTTPMessage, HTTPResponse, IncompleteRead
 import ipaddress
 from pathlib import Path
+import re
 import socket
 from typing import IO, TYPE_CHECKING, Protocol, runtime_checkable
 from urllib import error, request
@@ -245,8 +246,9 @@ def _fetch_bytes(
 def _read_complete(cls_response: HTTPResponse, *, str_url: str) -> bytes:
     """Read the body and refuse one whose size differs from the declared ``Content-Length``.
 
-    A response without a numeric header, or sent chunked (where the length is ignored), is not
-    compared; ``http.client`` still raises ``IncompleteRead`` on a cut chunked body.
+    ``http.client`` already raises ``IncompleteRead`` on a body cut short of a declared length or
+    of a chunked transfer, so the comparison here is defence in depth. A response without an
+    ASCII-numeric header, or sent chunked, is not compared.
 
     Parameters
     ----------
@@ -268,7 +270,8 @@ def _read_complete(cls_response: HTTPResponse, *, str_url: str) -> bytes:
     bytes_body = cls_response.read()
     str_declared = cls_response.headers.get("Content-Length", "")
     is_chunked = cls_response.headers.get("Transfer-Encoding") is not None
-    if str_declared.isdigit() and not is_chunked and int(str_declared) != len(bytes_body):
+    is_numeric = re.fullmatch("[0-9]+", str_declared) is not None
+    if is_numeric and not is_chunked and int(str_declared) != len(bytes_body):
         raise OSError(
             f"Download cut short for {str_url!r}: got {len(bytes_body)} of {str_declared} bytes"
         )

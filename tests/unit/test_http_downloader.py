@@ -92,8 +92,10 @@ def test_download_file_short_body_leaves_no_file(tmp_path: Path) -> None:
         Pytest temp dir.
     """
     path_dest = tmp_path / "out.xls"
+    cls_response = _response(bytes_body=b"", str_length="4")
+    cls_response.read.side_effect = IncompleteRead(b"ab", 2)
     with pytest.raises(OSError, match="cut short"):
-        _download(path_dest=path_dest, cls_response=_response(bytes_body=b"ab", str_length="4"))
+        _download(path_dest=path_dest, cls_response=cls_response)
     assert not path_dest.exists()
 
 
@@ -133,7 +135,8 @@ def test_download_file_short_then_complete_is_retried(tmp_path: Path) -> None:
         Pytest temp dir.
     """
     path_dest = tmp_path / "out.xls"
-    cls_short = _response(bytes_body=b"ab", str_length="4")
+    cls_short = _response(bytes_body=b"", str_length="4")
+    cls_short.read.side_effect = IncompleteRead(b"ab", 2)
     cls_full = _response(bytes_body=b"abcd", str_length="4")
     with (
         patch.object(mod, "_assert_url_allowed"),
@@ -154,4 +157,32 @@ def test_download_file_malformed_length_is_not_checked(tmp_path: Path) -> None:
     """
     path_dest = tmp_path / "out.xls"
     _download(path_dest=path_dest, cls_response=_response(bytes_body=b"ab", str_length="4, 4"))
+    assert path_dest.read_bytes() == b"ab"
+
+
+def test_download_file_chunked_length_mismatch_is_not_checked(tmp_path: Path) -> None:
+    """A chunked response ignores a mismatching ``Content-Length``.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    """
+    path_dest = tmp_path / "out.xls"
+    cls_response = _response(bytes_body=b"ab", str_length="4")
+    cls_response.headers["Transfer-Encoding"] = "chunked"
+    _download(path_dest=path_dest, cls_response=cls_response)
+    assert path_dest.read_bytes() == b"ab"
+
+
+def test_download_file_non_ascii_digit_length_is_not_checked(tmp_path: Path) -> None:
+    """A ``Content-Length`` of non-ASCII digits skips the comparison instead of raising.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    """
+    path_dest = tmp_path / "out.xls"
+    _download(path_dest=path_dest, cls_response=_response(bytes_body=b"ab", str_length="4²"))
     assert path_dest.read_bytes() == b"ab"

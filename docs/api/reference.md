@@ -106,10 +106,13 @@ já preenchida na coluna `url` de cada linha.
 
 Todo leitor baixa pela mesma função. Quando a resposta traz `Content-Length` e o corpo lido tem
 outro tamanho, o download é recusado com `OSError` ("Download cut short"), tentado de novo até
-três vezes, e nenhum arquivo parcial é gravado em `path_dest`. Um corte detectado pelo próprio `http.client` (`IncompleteRead`, inclusive em transferência
-em blocos, como no PU histórico) também vira `OSError`. Sem o cabeçalho, a comparação de
+três vezes, e nenhum arquivo parcial é gravado em `path_dest`. Um corte detectado pelo próprio
+`http.client` (`IncompleteRead`, inclusive em transferência em blocos, como no PU histórico)
+também vira `OSError`. Sem o cabeçalho, a comparação de
 tamanho não é feita. As exportações de ofertas primárias e de
 características declaram o tamanho.
+
+---
 
 ## Módulo: `primary_offers`
 
