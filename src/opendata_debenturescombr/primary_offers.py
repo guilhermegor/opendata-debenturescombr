@@ -31,7 +31,7 @@ from opendata_debenturescombr._internal.utils.provenance import (
     stamp_provenance,
 )
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
-from opendata_debenturescombr._internal.utils.tabular_reader import read_table
+from opendata_debenturescombr._internal.utils.tabular_reader import ContractError, read_table
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -40,6 +40,24 @@ URL_PRIMARY_OFFERS = (
     "?op_exc=False&emissao=0&dt_ini={dt_start}&dt_fim={dt_end}&ICVM=&moeda=1"
 )
 _STR_URL_DATE_FORMAT = "%d%%2F%m%%2F%Y"
+
+
+@type_checker
+def _parse_export(path_export: Path) -> pd.DataFrame:
+    """Read the cached SND export into the typed frame, without provenance columns."""
+    path_body = path_export.with_suffix(".body.csv")
+    path_body.write_bytes(
+        strip_preamble(path_export.read_bytes(), str_first_label=STR_FIRST_LABEL_PRIMARY_OFFERS)
+    )
+    df_raw = read_table(
+        path_body,
+        str_sheet="",
+        dict_dtypes=dict.fromkeys(CONTRACT_PRIMARY_OFFERS.tuple_required, "str"),
+        cls_contract=CONTRACT_PRIMARY_OFFERS,
+        str_csv_sep="\t",
+        str_encoding=STR_SND_ENCODING,
+    )
+    return normalise_primary_offers(df_raw)
 
 
 @type_checker
@@ -99,21 +117,9 @@ def read_primary_offers(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    path_body = path_export.with_suffix(".body.csv")
-    path_body.write_bytes(
-        strip_preamble(path_export.read_bytes(), str_first_label=STR_FIRST_LABEL_PRIMARY_OFFERS)
-    )
-    df_raw = read_table(
-        path_body,
-        str_sheet="",
-        dict_dtypes=dict.fromkeys(CONTRACT_PRIMARY_OFFERS.tuple_required, "str"),
-        cls_contract=CONTRACT_PRIMARY_OFFERS,
-        str_csv_sep="\t",
-        str_encoding=STR_SND_ENCODING,
-    )
     try:
-        df_typed = normalise_primary_offers(df_raw)
-    except ValueError:
+        df_typed = _parse_export(path_export)
+    except (ValueError, ContractError):
         # A bad export must not stay cached: every retry that day would re-read and re-raise it.
         path_export.unlink(missing_ok=True)
         raise

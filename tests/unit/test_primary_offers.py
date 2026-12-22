@@ -246,6 +246,27 @@ def _download_truncated(str_url: str, *, path_dest: Path, int_timeout_s: int = 0
     return path_dest
 
 
+def _download_html_error_page(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Serve an HTML error page where the export should be.
+
+    Parameters
+    ----------
+    str_url : str
+        Ignored.
+    path_dest : pathlib.Path
+        Where the cache layer wants the bytes.
+    int_timeout_s : int
+        Ignored.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``, now holding a page without the export's header row.
+    """
+    path_dest.write_bytes(b"<html><body>Service unavailable</body></html>")
+    return path_dest
+
+
 def _download_empty_period(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
     """Serve the real export of a period without offers (header and total only).
 
@@ -288,6 +309,26 @@ def test_read_primary_offers_does_not_cache_a_refused_export(tmp_path: Path) -> 
             dt_reference=DT_DAY,
             path_cache_dir=tmp_path,
             fn_download=_download_truncated,
+        )
+    df_retry = read_primary_offers(
+        dt_start=DT_START,
+        dt_end=DT_END,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_fake_download,
+    )
+    assert len(df_retry) > 0
+
+
+def test_read_primary_offers_does_not_cache_an_export_without_a_header(tmp_path: Path) -> None:
+    """An error page served as the export is evicted too, so the retry fetches a good file."""
+    with pytest.raises(ValueError, match="header row"):
+        read_primary_offers(
+            dt_start=DT_START,
+            dt_end=DT_END,
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=_download_html_error_page,
         )
     df_retry = read_primary_offers(
         dt_start=DT_START,
