@@ -3,6 +3,7 @@
 from importlib.metadata import PackageNotFoundError, version
 
 from .characteristics import URL_CHARACTERISTICS, URL_CHARACTERISTICS_PRIVATE, read_characteristics
+from .historical_prices import URL_HISTORICAL_PRICES, read_historical_prices
 from .primary_offers import URL_PRIMARY_OFFERS, read_primary_offers
 from .secondary_market import URL_SECONDARY_MARKET, read_secondary_market
 
@@ -16,10 +17,12 @@ except PackageNotFoundError:  # pragma: no cover - source tree without an instal
 __all__ = [
     "__version__",
     "read_characteristics",
+    "read_historical_prices",
     "read_primary_offers",
     "read_secondary_market",
     "URL_CHARACTERISTICS",
     "URL_CHARACTERISTICS_PRIVATE",
+    "URL_HISTORICAL_PRICES",
     "URL_PRIMARY_OFFERS",
     "URL_SECONDARY_MARKET",
 ]
