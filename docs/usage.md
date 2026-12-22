@@ -32,9 +32,9 @@ Toda linha de `pip install` tem um equivalente em Poetry.
 ## Uso básico
 
 ```python
-from <package_name>.main import main
+from opendata_debenturescombr import read_characteristics
 
-main()
+df_characteristics = read_characteristics()
 ```
 
 ---
