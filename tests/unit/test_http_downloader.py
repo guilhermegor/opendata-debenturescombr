@@ -1,6 +1,6 @@
 """Unit tests for the Content-Length check in ``download_file`` (network mocked)."""
 
-from http.client import HTTPResponse, IncompleteRead
+from http.client import BadStatusLine, CannotSendRequest, HTTPResponse, IncompleteRead, LineTooLong
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -186,3 +186,58 @@ def test_download_file_non_ascii_digit_length_is_not_checked(tmp_path: Path) -> 
     path_dest = tmp_path / "out.xls"
     _download(path_dest=path_dest, cls_response=_response(bytes_body=b"ab", str_length="4²"))
     assert path_dest.read_bytes() == b"ab"
+
+
+@pytest.mark.parametrize("cls_error", [BadStatusLine, LineTooLong])
+def test_download_file_transient_http_error_is_retried(*, tmp_path: Path, cls_error: type) -> None:
+    """A transient ``http.client`` error is mapped to ``OSError`` and retried.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    cls_error : type
+        The ``http.client`` exception raised by the first attempt.
+    """
+    path_dest = tmp_path / "out.xls"
+    cls_bad = _response(bytes_body=b"", str_length="4")
+    cls_bad.read.side_effect = cls_error("bad")
+    cls_full = _response(bytes_body=b"abcd", str_length="4")
+    with (
+        patch.object(mod, "_assert_url_allowed"),
+        patch.object(mod._OPENER, "open", side_effect=[cls_bad, cls_full]),
+        patch("time.sleep"),
+    ):
+        mod.download_file("https://x.test/a", path_dest=path_dest)
+    assert path_dest.read_bytes() == b"abcd"
+
+
+def test_download_file_over_long_length_is_not_checked(tmp_path: Path) -> None:
+    """A ``Content-Length`` beyond 18 digits is treated as absent instead of raising.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    """
+    path_dest = tmp_path / "out.xls"
+    _download(path_dest=path_dest, cls_response=_response(bytes_body=b"ab", str_length="9" * 5000))
+    assert path_dest.read_bytes() == b"ab"
+
+
+def test_download_file_improper_connection_state_is_not_retried(tmp_path: Path) -> None:
+    """An ``ImproperConnectionState`` error propagates after a single attempt.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temp dir.
+    """
+    with (
+        patch.object(mod, "_assert_url_allowed"),
+        patch.object(mod._OPENER, "open", side_effect=CannotSendRequest()) as mock_open,
+        patch("time.sleep"),
+        pytest.raises(CannotSendRequest),
+    ):
+        mod.download_file("https://x.test/a", path_dest=tmp_path / "out.xls")
+    assert mock_open.call_count == 1
