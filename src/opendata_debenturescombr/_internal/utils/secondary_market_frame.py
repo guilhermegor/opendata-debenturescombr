@@ -65,6 +65,9 @@ _DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
 def normalise_secondary_market(df_raw: pd.DataFrame) -> pd.DataFrame:
     """Rename the export to UPPER_SNAKE and type its dates, counts and prices.
 
+    The frame is rebuilt column by column because ``DataFrame.apply`` returns a zero-row
+    frame unchanged, which would leave a no-trades range with raw text dtypes.
+
     Parameters
     ----------
     df_raw : pd.DataFrame
@@ -82,7 +85,6 @@ def normalise_secondary_market(df_raw: pd.DataFrame) -> pd.DataFrame:
         When a date, count or price cell holds text of another shape (the layout changed).
     """
     df_text = df_raw.rename(columns=upper_snake).apply(_clean_text)
-    # an explicit loop: DataFrame.apply returns the input untouched on a zero-row frame
     return pd.DataFrame(
         {
             str_col: _DICT_PARSERS.get(str(str_col), _identity)(df_text[str_col])
