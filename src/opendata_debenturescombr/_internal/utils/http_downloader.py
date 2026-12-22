@@ -16,7 +16,7 @@ NOT followed (a redirect could hop to an internal target that bypasses the up-fr
 from __future__ import annotations
 
 from http import HTTPStatus
-from http.client import HTTPMessage, HTTPResponse, IncompleteRead
+from http.client import BadStatusLine, HTTPMessage, HTTPResponse, IncompleteRead, LineTooLong
 import ipaddress
 from pathlib import Path
 import re
@@ -71,6 +71,7 @@ _HTTP_OK_MAX: int = 299
 _ALLOWED_SCHEMES: frozenset[str] = frozenset({"http", "https"})
 _DOWNLOAD_MAX_ATTEMPTS: int = 3
 _DOWNLOAD_BASE_WAIT_S: float = 2.0
+_TRANSIENT_HTTP_ERRORS: tuple[type[Exception], ...] = (IncompleteRead, BadStatusLine, LineTooLong)
 
 
 class _NoRedirectHandler(request.HTTPRedirectHandler, metaclass=TypeChecker):
@@ -218,7 +219,11 @@ def _fetch_bytes(
     Raises
     ------
     OSError
-        On a 5xx status, a body differing from its declared ``Content-Length`` (a cut-short
+        On a 5xx status, a transient ``http.client`` error (``IncompleteRead``,
+        ``BadStatusLine`` with its ``RemoteDisconnected`` subclass, ``LineTooLong``: a cut or
+        garbled response a new attempt can fix, unlike ``ImproperConnectionState`` and its
+        subclasses, which signal a programming error that would fail again),
+        a body differing from its declared ``Content-Length`` (a cut-short
         download), or any transport failure — the transient cases ``download_file`` retries.
     RuntimeError
         On an HTTP status below 500 (4xx, or a blocked 3xx). ``urllib.error.HTTPError``
@@ -232,7 +237,7 @@ def _fetch_bytes(
             if not _HTTP_OK_MIN <= int_status <= _HTTP_OK_MAX:
                 raise OSError(f"Download returned status {int_status} for {str_url!r}")
             return _read_complete(cls_response, str_url=str_url)
-    except IncompleteRead as cls_err:
+    except _TRANSIENT_HTTP_ERRORS as cls_err:
         raise OSError(f"Download cut short for {str_url!r}: {cls_err}") from cls_err
     except error.HTTPError as cls_err:
         if cls_err.code < HTTPStatus.INTERNAL_SERVER_ERROR:
@@ -248,7 +253,8 @@ def _read_complete(cls_response: HTTPResponse, *, str_url: str) -> bytes:
 
     ``http.client`` already raises ``IncompleteRead`` on a body cut short of a declared length or
     of a chunked transfer, so the comparison here is defence in depth. A response without an
-    ASCII-numeric header, or sent chunked, is not compared.
+    ASCII-numeric header of at most 18 digits (a longer value is treated as absent, as ``int``
+    refuses very long digit strings), or sent chunked, is not compared.
 
     Parameters
     ----------
@@ -270,7 +276,7 @@ def _read_complete(cls_response: HTTPResponse, *, str_url: str) -> bytes:
     bytes_body = cls_response.read()
     str_declared = cls_response.headers.get("Content-Length", "")
     is_chunked = cls_response.headers.get("Transfer-Encoding") is not None
-    is_numeric = re.fullmatch("[0-9]+", str_declared) is not None
+    is_numeric = re.fullmatch("[0-9]{1,18}", str_declared) is not None
     if is_numeric and not is_chunked and int(str_declared) != len(bytes_body):
         raise OSError(
             f"Download cut short for {str_url!r}: got {len(bytes_body)} of {str_declared} bytes"
