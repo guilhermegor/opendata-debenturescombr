@@ -57,11 +57,23 @@ def _drop_total_line(df_text: pd.DataFrame) -> pd.DataFrame:
     ser_no_code = df_text[STR_KEY_COL].isna()
     ser_marker = (df_text[STR_FOOTER_COL] == STR_FOOTER_MARKER).fillna(False).astype(bool)
     ser_footer = ser_no_code & ser_marker
-    if (ser_no_code & ~ser_footer).any():
+    _reject_codeless_rows(ser_no_code & ~ser_footer)
+    _require_total_line(ser_footer)
+    return df_text.loc[~ser_no_code].reset_index(drop=True)
+
+
+@type_checker
+def _reject_codeless_rows(ser_codeless: pd.Series) -> None:
+    """Raise when a row other than the ``Volume Total:`` line has no debenture code."""
+    if ser_codeless.any():
         raise ValueError("SND primary-offer row without a debenture code that is not the total")
+
+
+@type_checker
+def _require_total_line(ser_footer: pd.Series) -> None:
+    """Raise when the export lacks its ``Volume Total:`` line, the mark of a full download."""
     if not ser_footer.any():
         raise ValueError("SND primary-offer export has no Volume Total line (truncated download)")
-    return df_text.loc[~ser_no_code].reset_index(drop=True)
 
 
 @type_checker

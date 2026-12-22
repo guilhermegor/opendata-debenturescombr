@@ -61,6 +61,16 @@ def _parse_export(path_export: Path) -> pd.DataFrame:
 
 
 @type_checker
+def _parse_or_evict(path_export: Path) -> pd.DataFrame:
+    """Parse the cached export, deleting it from the cache when the source refuses parsing."""
+    try:
+        return _parse_export(path_export)
+    except (ValueError, ContractError):
+        path_export.unlink(missing_ok=True)
+        raise
+
+
+@type_checker
 def read_primary_offers(
     *,
     dt_start: date,
@@ -118,11 +128,7 @@ def read_primary_offers(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    try:
-        df_typed = _parse_export(path_export)
-    except (ValueError, ContractError):
-        path_export.unlink(missing_ok=True)
-        raise
+    df_typed = _parse_or_evict(path_export)
     return stamp_provenance(
         df_typed,
         str_url=str_url,
