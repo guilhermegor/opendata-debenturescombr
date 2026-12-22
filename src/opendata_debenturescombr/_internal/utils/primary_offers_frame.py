@@ -57,9 +57,23 @@ def _drop_total_line(df_text: pd.DataFrame) -> pd.DataFrame:
     ser_no_code = df_text[STR_KEY_COL].isna()
     ser_marker = (df_text[STR_FOOTER_COL] == STR_FOOTER_MARKER).fillna(False).astype(bool)
     ser_footer = ser_no_code & ser_marker
-    if (ser_no_code & ~ser_footer).any():
-        raise ValueError("SND primary-offer row without a debenture code that is not the total")
+    _reject_codeless_rows(ser_no_code & ~ser_footer)
+    _require_total_line(ser_footer)
     return df_text.loc[~ser_no_code].reset_index(drop=True)
+
+
+@type_checker
+def _reject_codeless_rows(ser_codeless: pd.Series) -> None:
+    """Raise when a row other than the ``Volume Total:`` line has no debenture code."""
+    if ser_codeless.any():
+        raise ValueError("SND primary-offer row without a debenture code that is not the total")
+
+
+@type_checker
+def _require_total_line(ser_footer: pd.Series) -> None:
+    """Raise when the export lacks its ``Volume Total:`` line, the mark of a full download."""
+    if not ser_footer.any():
+        raise ValueError("SND primary-offer export has no Volume Total line (truncated download)")
 
 
 @type_checker
@@ -76,7 +90,9 @@ def normalise_primary_offers(df_raw: pd.DataFrame) -> pd.DataFrame:
     -------
     pd.DataFrame
         One row per issued debenture: dates as ``date``, volume as ``Decimal``, every other
-        column as stripped text; missing cells are ``NA``.
+        column as stripped text; missing cells are ``NA``. The frame is built column by
+        column because ``DataFrame.apply`` returns a zero-row frame unchanged, which would
+        leave an empty period with raw text dtypes.
 
     Raises
     ------
@@ -90,4 +106,10 @@ def normalise_primary_offers(df_raw: pd.DataFrame) -> pd.DataFrame:
         .apply(_clean_text)
     )
     df_rows = _drop_total_line(df_text)
-    return df_rows.apply(lambda ser_col: _DICT_PARSERS.get(str(ser_col.name), _identity)(ser_col))
+    return pd.DataFrame(
+        {
+            str_col: _DICT_PARSERS.get(str(str_col), _identity)(df_rows[str_col])
+            for str_col in df_rows.columns
+        },
+        index=df_rows.index,
+    )
