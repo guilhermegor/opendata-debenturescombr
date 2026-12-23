@@ -24,10 +24,11 @@ from opendata_debenturescombr._internal.utils.typing import type_checker
 
 STR_NO_RESPONSE = "Não existe resposta"
 _STR_TOTAL_ROW = "Total do dia"
+_STR_BLOCK_MARK = "Data do Estoque:"
 _INT_TABLE_CELLS = 4
 _RE_BLOCK = re.compile(
     r"Data do Estoque:\s*<strong>\s*(\d{2}/\d{2}/\d{4})\s*</strong>\s*-\s*Moeda:\s*"
-    r"<strong>([^<]*)</strong>(.*?)(?=Data do Estoque:|\Z)",
+    r"<strong>([^<]*)</strong>(.*?)(?=Data do Estoque:|INÍCIO: TabelaResultado\.Rodapé|\Z)",
     re.DOTALL,
 )
 _RE_ROW = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
@@ -52,19 +53,32 @@ def _unsign(str_cell: str) -> str:
 
 @type_checker
 def _check_header(list_rows: list[list[str]], *, tuple_header: tuple[str, ...]) -> None:
-    """Raise when the block's first four-cell row is not the cut's header."""
+    """Raise when the block's first row is not the cut's header."""
     if tuple(next(iter(list_rows), ())) != tuple_header:
         raise ValueError(f"SND stock-by header changed: {list_rows[:1]} != {tuple_header}")
+
+
+@type_checker
+def _table_rows(str_body: str) -> list[list[str]]:
+    """Return the rows of a block that hold text, each of exactly four cells.
+
+    A row with more or fewer filled cells (a blank label or amount, an extra column) raises:
+    dropping it would hand back a day with a category missing.
+    """
+    list_rows = [list_cells for list_cells in map(_cells, _RE_ROW.findall(str_body)) if list_cells]
+    list_odd = [list_cells for list_cells in list_rows if len(list_cells) != _INT_TABLE_CELLS]
+    if list_odd:
+        raise ValueError(f"SND stock-by row is not {_INT_TABLE_CELLS} cells wide: {list_odd[0]}")
+    return list_rows
 
 
 @type_checker
 def _block_records(
     tuple_block: tuple[str, str, str], *, str_first_label: str
 ) -> list[dict[str, object]]:
-    """Return one record per category of one stock-day block, header checked first."""
+    """Return one record per category and the ``Total do dia`` of one block, header first."""
     str_date, str_currency, str_body = tuple_block
-    list_rows = [_cells(str_row) for str_row in _RE_ROW.findall(str_body)]
-    list_rows = [list_cells for list_cells in list_rows if len(list_cells) == _INT_TABLE_CELLS]
+    list_rows = _table_rows(str_body)
     tuple_header = (str_first_label, *CONTRACT_STOCK_BY.tuple_required)
     _check_header(list_rows, tuple_header=tuple_header)
     return [
@@ -78,8 +92,33 @@ def _block_records(
             },
         }
         for list_cells in list_rows[1:]
-        if list_cells[0] != _STR_TOTAL_ROW
     ]
+
+
+@type_checker
+def _check_day_totals(
+    df_text: pd.DataFrame, *, str_label_col: str, list_amounts: list[str]
+) -> None:
+    """Raise unless every day with categories has a ``Total do dia`` that they add up to."""
+    ser_total = df_text[str_label_col] == _STR_TOTAL_ROW
+    df_sums = df_text[~ser_total].groupby("DATA_DO_ESTOQUE")[list_amounts].sum()
+    df_totals = df_text[ser_total].set_index("DATA_DO_ESTOQUE")[list_amounts]
+    if not df_sums.equals(df_totals.reindex(df_sums.index)):
+        raise ValueError("SND stock-by categories do not add up to 'Total do dia': cut off?")
+
+
+@type_checker
+def _require_known_page(str_html: str, *, list_blocks: list[tuple[str, str, str]]) -> None:
+    """Raise when the page has no stock day and does not say ``Não existe resposta``."""
+    if not list_blocks and STR_NO_RESPONSE not in str_html:
+        raise ValueError("SND stock-by page without a 'Data do Estoque' block")
+
+
+@type_checker
+def _require_every_block(str_html: str, *, list_blocks: list[tuple[str, str, str]]) -> None:
+    """Raise when a ``Data do Estoque`` marker did not become a parsed block."""
+    if list_blocks and str_html.count(_STR_BLOCK_MARK) != len(list_blocks):
+        raise ValueError("SND stock-by page has a 'Data do Estoque' block the parser skipped")
 
 
 @type_checker
@@ -107,8 +146,8 @@ def parse_stock_by(str_html: str, *, str_first_label: str) -> pd.DataFrame:
         day and does not say ``Não existe resposta`` (the layout changed).
     """
     list_blocks = _RE_BLOCK.findall(str_html)
-    if not list_blocks and STR_NO_RESPONSE not in str_html:
-        raise ValueError("SND stock-by page without a 'Data do Estoque' block")
+    _require_known_page(str_html, list_blocks=list_blocks)
+    _require_every_block(str_html, list_blocks=list_blocks)
     list_cols = [
         "DATA_DO_ESTOQUE",
         "MOEDA",
@@ -123,4 +162,5 @@ def parse_stock_by(str_html: str, *, str_first_label: str) -> pd.DataFrame:
     df_text = pd.DataFrame(list_records, columns=list_cols)
     list_amounts = list_cols[3:]
     df_text[list_amounts] = df_text[list_amounts].apply(_to_decimal)
-    return df_text
+    _check_day_totals(df_text, str_label_col=list_cols[2], list_amounts=list_amounts)
+    return df_text[df_text[list_cols[2]] != _STR_TOTAL_ROW].reset_index(drop=True)

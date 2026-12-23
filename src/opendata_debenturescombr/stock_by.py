@@ -2,9 +2,10 @@
 
 Each cut (``Classe``, ``Forma``, ``Garantia``, ``Indexadores``, ``InstrucaoNormativa``,
 ``Tipo``) is the same query on ``estoquepor_r.asp`` with no selection (``opcao=100``): the
-stock in R$ per day and category, split into market and treasury. There is no export, so the
-reader parses the HTML result. The figures exist nowhere else: neither the register nor the
-stock-to-mature export carries a daily stock by category.
+stock in R$ per day and category, split into market and treasury. The reader parses the HTML
+result; the tab export ``estoquepor_re.asp`` is not used (see the contract). The figures exist
+nowhere else: neither the register nor the stock-to-mature export carries a daily stock by
+category.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from opendata_debenturescombr._internal.utils.provenance import (
 )
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING
 from opendata_debenturescombr._internal.utils.stock_by_frame import parse_stock_by
+from opendata_debenturescombr._internal.utils.tabular_reader import ContractError
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -52,6 +54,36 @@ def _build_url(str_kind: str, *, dt_start: date, dt_end: date) -> str:
         safe="/",
     )
     return f"{URL_STOCK_BY}?{str_query}"
+
+
+@type_checker
+def _require_kind(str_kind: str) -> None:
+    """Refuse a cut the source does not have, before any download."""
+    if str_kind not in DICT_STOCK_BY_FIRST_LABELS:
+        raise ValueError(
+            f"unknown stock-by cut {str_kind!r}; expected {list(DICT_STOCK_BY_FIRST_LABELS)}"
+        )
+
+
+@type_checker
+def _require_range(*, dt_start: date, dt_end: date) -> None:
+    """Refuse a reversed range, before any download."""
+    if dt_end < dt_start:
+        raise ValueError(f"dt_end {dt_end} precedes dt_start {dt_start}")
+
+
+@type_checker
+def _parse_or_evict(path_page: Path, *, str_first_label: str) -> tuple[pd.DataFrame, bytes]:
+    """Parse the cached page, deleting it from the cache when the source refuses parsing."""
+    bytes_page = path_page.read_bytes()
+    try:
+        df_stock = parse_stock_by(
+            bytes_page.decode(STR_SND_ENCODING), str_first_label=str_first_label
+        )
+    except (ValueError, ContractError):
+        path_page.unlink(missing_ok=True)
+        raise
+    return df_stock, bytes_page
 
 
 @type_checker
@@ -99,12 +131,15 @@ def read_stock_by(
     Raises
     ------
     ValueError
-        When ``str_kind`` is not one of the six cuts, or the page layout changed.
+        When ``str_kind`` is not one of the six cuts, ``dt_end`` precedes ``dt_start``, or the
+        page does not parse: a changed header, a row that is not four cells wide, a day whose
+        categories do not add up to its ``Total do dia``, or an unparsed ``Data do Estoque``
+        block. A refused page is deleted from the cache first, so a retry downloads it again.
+    ContractError
+        When the header does not match the pinned contract; the page is evicted the same way.
     """
-    if str_kind not in DICT_STOCK_BY_FIRST_LABELS:
-        raise ValueError(
-            f"unknown stock-by cut {str_kind!r}; expected {list(DICT_STOCK_BY_FIRST_LABELS)}"
-        )
+    _require_kind(str_kind)
+    _require_range(dt_start=dt_start, dt_end=dt_end)
     str_url = _build_url(str_kind, dt_start=dt_start, dt_end=dt_end)
     path_page = download_daily(
         str_url,
@@ -115,10 +150,8 @@ def read_stock_by(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    bytes_page = path_page.read_bytes()
-    df_stock = parse_stock_by(
-        bytes_page.decode(STR_SND_ENCODING),
-        str_first_label=DICT_STOCK_BY_FIRST_LABELS[str_kind],
+    df_stock, bytes_page = _parse_or_evict(
+        path_page, str_first_label=DICT_STOCK_BY_FIRST_LABELS[str_kind]
     )
     return stamp_provenance(
         df_stock,

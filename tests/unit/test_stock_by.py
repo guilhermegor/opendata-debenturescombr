@@ -1,5 +1,6 @@
 """Unit tests for the SND ``Estoque por`` reader (real pages, no network)."""
 
+from datetime import date
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
@@ -195,3 +196,118 @@ def test_parse_stock_by_rejects_a_decimal_point_amount() -> None:
     str_html = _read_html("estoquepor_r_Forma.html").replace("3.443.845.819,00", "3.5", 1)
     with pytest.raises(ValueError, match="malformed decimal-comma"):
         parse_stock_by(str_html, str_first_label="Forma")
+
+
+def _fail_download(*, str_url: str, path_dest: Path) -> Path:
+    """Fail the test when the reader downloads.
+
+    Parameters
+    ----------
+    str_url : str
+        The URL the reader asked for.
+    path_dest : pathlib.Path
+        Where the cache layer wanted the bytes.
+
+    Raises
+    ------
+    AssertionError
+        Always.
+    """
+    raise AssertionError(f"unexpected download of {str_url} to {path_dest}")
+
+
+def _bad_page(tmp_path: Path, *, str_old: str, str_new: str) -> Path:
+    """Cache a ``Forma`` page with one edit and return its path."""
+    path_page = tmp_path / "snd-stock-by-forma-20261215-20261216_20261221.html"
+    str_html = _read_html("estoquepor_r_Forma.html").replace(str_old, str_new, 1)
+    path_page.write_bytes(str_html.encode("latin-1"))
+    return path_page
+
+
+def _read_cached(tmp_path: Path, *, dt_start: date = DT_START, dt_end: date = DT_END) -> None:
+    """Read ``Forma`` with whatever page sits in the cache, never downloading."""
+    read_stock_by(
+        "Forma",
+        dt_start=dt_start,
+        dt_end=dt_end,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_fail_download,
+    )
+
+
+def test_read_stock_by_requests_the_literal_url(tmp_path: Path) -> None:
+    """The request is pinned character by character, slashes of the dates included."""
+    assert _read("Forma", tmp_path=tmp_path)["url"].iloc[0] == (
+        "https://www.debentures.com.br/exploreosnd/consultaadados/estoque/estoquepor_r.asp"
+        "?op_Rel=Forma&op_exc=False&opcao=100&dt_ini=15/12/2026&dt_fim=16/12/2026&moeda=1"
+    )
+
+
+def test_read_stock_by_rejects_a_reversed_range_before_any_download(tmp_path: Path) -> None:
+    """``dt_end`` before ``dt_start`` raises without calling the download seam."""
+    with pytest.raises(ValueError, match="precedes dt_start"):
+        _read_cached(tmp_path, dt_start=DT_END, dt_end=DT_START)
+
+
+def test_read_stock_by_empty_range_keeps_the_typed_columns(tmp_path: Path) -> None:
+    """A range with no stock day still carries every column, source then provenance."""
+    df_stock = _read("Forma", tmp_path=tmp_path, str_name="estoquepor_r_Forma_sem_resposta.html")
+    assert df_stock.columns.tolist() == [
+        "DATA_DO_ESTOQUE",
+        "MOEDA",
+        "FORMA",
+        "MERCADO",
+        "TESOURARIA",
+        "TOTAL",
+        *CONTRACT_STOCK_BY.PROVENANCE_COLUMNS,
+    ]
+
+
+def test_read_stock_by_evicts_a_page_it_refuses(tmp_path: Path) -> None:
+    """A malformed amount deletes the cached page so the retry downloads it again."""
+    path_page = _bad_page(tmp_path, str_old="3.443.845.819,00", str_new="n/d")
+    with pytest.raises(ValueError, match="malformed decimal-comma"):
+        _read_cached(tmp_path)
+    assert not path_page.exists()
+
+
+def test_read_stock_by_evicts_a_page_with_a_changed_header(tmp_path: Path) -> None:
+    """A header the contract does not recognise is evicted too."""
+    path_page = _bad_page(tmp_path, str_old=">Mercado<", str_new=">Outro<")
+    with pytest.raises(ValueError, match="header changed"):
+        _read_cached(tmp_path)
+    assert not path_page.exists()
+
+
+def test_parse_stock_by_rejects_a_category_row_missing_its_amount() -> None:
+    """A blank amount leaves three cells; dropping the row would lose a category."""
+    str_html = _read_html("estoquepor_r_Forma.html").replace("3.443.845.819,00", "", 1)
+    with pytest.raises(ValueError, match="cells wide"):
+        parse_stock_by(str_html, str_first_label="Forma")
+
+
+def test_parse_stock_by_rejects_a_row_with_an_extra_cell() -> None:
+    """A fifth filled cell is a layout change, not a row to ignore."""
+    str_html = _read_html("estoquepor_r_Forma.html").replace(
+        "3.443.845.819,00", "3.443.845.819,00</td><td>x", 1
+    )
+    with pytest.raises(ValueError, match="cells wide"):
+        parse_stock_by(str_html, str_first_label="Forma")
+
+
+def test_parse_stock_by_rejects_categories_that_miss_the_day_total() -> None:
+    """A category that no longer adds up to ``Total do dia`` marks a damaged page."""
+    str_html = _read_html("estoquepor_r_Forma.html").replace(
+        "3.443.845.819,00", "3.443.845.818,00", 1
+    )
+    with pytest.raises(ValueError, match="do not add up"):
+        parse_stock_by(str_html, str_first_label="Forma")
+
+
+def test_parse_stock_by_rejects_a_skipped_day_block() -> None:
+    """A block whose date markup changed is counted, not silently skipped."""
+    str_html = _read_html("estoquepor_r_Forma.html")
+    str_broken = re.sub(r"(\d{2}/\d{2}/\d{4})(\s*</strong>)", r"\1x\2", str_html, count=1)
+    with pytest.raises(ValueError, match="skipped"):
+        parse_stock_by(str_broken, str_first_label="Forma")
