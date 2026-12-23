@@ -109,11 +109,11 @@ def read_conversions_swaps(
         When the export has no header row, the header has an extra column, a row has the wrong
         width (a trailing tab moved from the header into the rows included), or no asset code or
         one holding ``"``, or a date cell holds text of another shape (the cached export is then
-        evicted). The width check runs after the
-        parse on purpose: run first, it would turn a missing column into a width error instead
-        of :class:`ContractError`, and pandas never rejects a wider row (it shifts it into an
-        index). A line of spaces between the data and ``NOTAS:`` fails as a row of unexpected
-        width, on purpose.
+        evicted). The width check runs after the parse on purpose: run first, it would turn a
+        missing column into a width error instead of :class:`ContractError`. Pandas shifts a wider
+        first row into an index (the width check then rejects it), while a wider later row raises
+        its own ``ParserError``, also a ``ValueError``. A line of spaces between the data and
+        ``NOTAS:`` fails as a row of unexpected width, on purpose.
     ContractError
         When a required column is missing from the header (evicted too).
     OSError

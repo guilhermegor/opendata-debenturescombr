@@ -462,7 +462,7 @@ coluna extra, linha de largura errada (inclusive mais larga que o cabeçalho), l
 `CODIGO_DO_ATIVO` ou data malformada levantam `ValueError`, e coluna obrigatória ausente levanta
 `ContractError`; ambos removem o arquivo do cache. Espaços depois da última coluna são
 preenchimento, não dado; uma linha só de espaços entre os dados e `NOTAS:` falha de propósito (a fonte
-não preenche), e um código com aspas também. A checagem de largura roda depois da leitura do pandas, para que coluna ausente continue
+nunca emite essa linha), e um código com aspas também. A checagem de largura roda depois da leitura do pandas, para que coluna ausente continue
 `ContractError`.
 
 ```python

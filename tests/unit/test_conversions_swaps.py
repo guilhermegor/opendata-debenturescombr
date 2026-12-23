@@ -351,6 +351,16 @@ def test_read_conversions_swaps_rejects_a_quoted_asset_code(tmp_path: Path) -> N
     assert not list(tmp_path.glob("*.txt"))
 
 
+def test_read_conversions_swaps_surfaces_a_later_wider_row_as_a_parser_error(
+    tmp_path: Path,
+) -> None:
+    """A normal row then a wider one fails in the pandas parse and evicts the cache."""
+    str_wide = _STR_ROW.format(fim="").rstrip() + "\tx\ty\tz\r\n"
+    with pytest.raises(pd.errors.ParserError):
+        _read_text(_STR_HEAD + _STR_ROW.format(fim="") + str_wide, path_cache=tmp_path)
+    assert not list(tmp_path.glob("*.txt"))
+
+
 def test_read_conversions_swaps_rejects_a_row_wider_than_the_header(
     tmp_path: Path,
 ) -> None:

@@ -73,7 +73,7 @@ def require_row_width(bytes_body: bytes, *, str_encoding: str) -> None:
     ValueError
         When a data row has fewer cells than the pinned columns, more cells than the header
         line, or data past its last pinned column. Empty lines are skipped; a line of spaces only
-        is a one-cell row and fails here on purpose (the source never pads), while a tab-only
+        is a one-cell row and fails here on purpose (the source never emits one), while a tab-only
         line of acceptable width passes and is
         rejected for its missing asset code by :func:`require_asset_code`.
     """
