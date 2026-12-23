@@ -7,6 +7,8 @@ under the header. Both are dropped so an empty result reads as an empty frame.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
@@ -64,11 +66,50 @@ def require_closing_line(bytes_body: bytes) -> None:
 
 
 @type_checker
+def _non_blank_lines(bytes_body: bytes) -> list[tuple[int, bytes]]:
+    """Return ``(line number, line)`` for every line holding anything but spaces."""
+    return [
+        (int_line, bytes_line)
+        for int_line, bytes_line in enumerate(bytes_body.splitlines(), start=1)
+        if bytes_line.strip(b" ")
+    ]
+
+
+@type_checker
+def _first_line(
+    list_lines: list[tuple[int, bytes]], *, fn_is_bad: Callable[[bytes], bool]
+) -> tuple[int, bytes] | None:
+    """Return the first numbered line the predicate flags, or None."""
+    return next((tuple_line for tuple_line in list_lines if fn_is_bad(tuple_line[1])), None)
+
+
+@type_checker
+def _require_same_width(list_lines: list[tuple[int, bytes]]) -> None:
+    """Refuse the first line whose tab count differs from the header's, naming both."""
+    int_header = list_lines[0][1].count(b"\t")
+    tuple_bad = _first_line(
+        list_lines, fn_is_bad=lambda bytes_line: bytes_line.count(b"\t") != int_header
+    )
+    if tuple_bad is not None:
+        int_tabs = tuple_bad[1].count(b"\t")
+        raise ValueError(f"Line {tuple_bad[0]} has {int_tabs} tabs, the header has {int_header}")
+
+
+@type_checker
+def _require_some_cell(list_lines: list[tuple[int, bytes]]) -> None:
+    """Refuse the first line made only of tabs: it would read as a row of missing values."""
+    tuple_bad = _first_line(list_lines, fn_is_bad=lambda bytes_line: not bytes_line.strip(b" \t"))
+    if tuple_bad is not None:
+        raise ValueError(f"Line {tuple_bad[0]} has only blank cells")
+
+
+@type_checker
 def require_full_rows(bytes_body: bytes) -> None:
-    """Refuse a row whose tab count differs from the others'.
+    """Refuse a row whose tab count differs from the header's, or whose cells are all blank.
 
     ``read_table`` pads a short row with blanks, which would turn a truncated line into a
-    row of missing values.
+    row of missing values; a full-width line of tabs only would read as one row of ``NaT``
+    and missing values, so it is refused too.
 
     Parameters
     ----------
@@ -78,10 +119,11 @@ def require_full_rows(bytes_body: bytes) -> None:
     Raises
     ------
     ValueError
-        If the non-blank lines (header included) do not all have the same number of cells.
+        If a non-blank line has another number of cells than the header (naming the first such
+        line and the header width), or has only blank cells.
     """
-    set_widths = {
-        bytes_line.count(b"\t") for bytes_line in bytes_body.splitlines() if bytes_line.strip(b" ")
-    }
-    if len(set_widths) > 1:
-        raise ValueError(f"Rows differ in width from the header: {sorted(set_widths)} tabs")
+    list_lines = _non_blank_lines(bytes_body)
+    if not list_lines:
+        return
+    _require_same_width(list_lines)
+    _require_some_cell(list_lines)

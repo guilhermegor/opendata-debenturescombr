@@ -13,7 +13,10 @@ from pathlib import Path
 from urllib import parse, request
 from urllib.error import HTTPError
 
-from opendata_debenturescombr._internal.utils.http_downloader import _read_complete
+from opendata_debenturescombr._internal.utils.http_downloader import (
+    _NoRedirectHandler,
+    _read_complete,
+)
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -82,8 +85,9 @@ def download_primed(
 ) -> Path:
     """POST the priming form, then fetch ``str_url`` with the cookie it set.
 
-    The URLs are package constants, never user input, so the SSRF guard of ``http_downloader``
-    (and its redirect refusal) is not repeated here.
+    The URLs are package constants, never user input, so the host check of ``http_downloader``
+    is not repeated here. Redirects are still refused, as there: the source answers 200 on the
+    priming POST and the export, and a redirect could hop a cookie-carrying request off-host.
 
     Parameters
     ----------
@@ -110,11 +114,11 @@ def download_primed(
     ------
     OSError
         On a transport failure, a download cut short of its ``Content-Length``, or an HTTP error
-        status (``HTTPError`` is an ``OSError``). The export answers 500 when the priming page
-        neither lists results nor says there are none, as it does for a range the source
-        rejects (a far-future one).
+        status, redirects included (``HTTPError`` is an ``OSError``). The export answers 500
+        when the priming page neither lists results nor says there are none, as it does for a
+        range the source rejects (a far-future one).
     """
-    cls_opener = request.build_opener(request.HTTPCookieProcessor(CookieJar()))
+    cls_opener = request.build_opener(_NoRedirectHandler, request.HTTPCookieProcessor(CookieJar()))
     cls_opener.addheaders = [("User-Agent", STR_BROWSER_USER_AGENT)]
     cls_prime = request.Request(  # noqa: S310 -- constant https URL
         str_prime_url, data=parse.urlencode(dict_prime_form).encode(), method="POST"
