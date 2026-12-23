@@ -275,6 +275,12 @@ tabelas, e devolvem uma linha por par participante-ativo, com cache diário. Col
 `TELEFONE`, `EMISSORES`, `ATIVOS` e `SITUACAO` (rótulos do arquivo), `INFERIDO_PARTICIPANTE` (a linha
 de nome, sem rótulo na fonte) e a proveniência `url` e `updated_at`.
 
+O leitor recusa com `ValueError` (e apaga o arquivo do cache) uma exportação cuja primeira linha não
+é o título esperado do relatório; cujas linhas de contato não trazem `Contato:` e `Telefone:` uma vez
+cada, nessa ordem; com uma linha de cabeçalho `Emissores/Ativos/Situação` fora de um bloco recém-aberto;
+com um bloco cortado ou seguido de um novo nome antes do seu cabeçalho; ou, em
+`read_instituicoes_depositarias`, sem nenhum bloco de participante além das linhas de ativos iniciais.
+
 ```python
 from opendata_debenturescombr import read_agentes_fiduciarios
 

@@ -25,6 +25,25 @@ from opendata_debenturescombr.participants import (
 
 PATH_FIXTURES = Path(__file__).parent.parent / "fixtures" / "participants"
 DT_DAY = date(2026, 12, 21)
+STR_HEADER = "Emissores\tAtivos\tSituação\r\n"
+
+
+def _parse(str_text: str, *, bool_orphans: bool = False) -> list[dict[str, str | None]]:
+    """Run the block parser with the synthetic title the test bodies open with.
+
+    Parameters
+    ----------
+    str_text : str
+        The synthetic export.
+    bool_orphans : bool, optional
+        Allow leading asset rows with no participant.
+
+    Returns
+    -------
+    list of dict
+        The parsed rows.
+    """
+    return parse_participants(str_text, str_title="Título", bool_orphans=bool_orphans)
 
 
 def _text(str_name: str) -> str:
@@ -177,12 +196,15 @@ def test_instituicoes_leading_assets_have_no_participant(tmp_path: Path) -> None
         str_name="instituicoesdepositarias_e.txt",
         tmp_path=tmp_path,
     )
-    assert df_inst["INFERIDO_PARTICIPANTE"].isna().all()
+    series_owner = df_inst["INFERIDO_PARTICIPANTE"]
+    assert (
+        series_owner.tolist() == [pd.NA] * (len(df_inst) - 2) + ["SEM INSTITUIÇÃO DEPOSITÁRIA"] * 2
+    )
 
 
 def test_parse_participant_without_assets_yields_one_row() -> None:
     """A block with no asset rows still yields its participant."""
-    list_rows = parse_participants("T\r\nNOME\r\nContato:x\tTelefone:y\r\n")
+    list_rows = _parse(f"Título\r\nNOME\r\nContato:x\tTelefone:y\r\n{STR_HEADER}")
     assert list_rows == [
         {
             **dict.fromkeys(TUPLE_PARTICIPANT_COLUMNS),
@@ -196,18 +218,17 @@ def test_parse_participant_without_assets_yields_one_row() -> None:
 def test_parse_unknown_contact_label_raises() -> None:
     """A new label means the layout changed: the parser must not guess."""
     with pytest.raises(ValueError, match="unknown contact label"):
-        parse_participants("T\r\nNOME\r\nEmail:x\tTelefone:y\r\n")
+        _parse("Título\r\nNOME\r\nEmail:x\tTelefone:y\r\n")
 
 
 def test_parse_depositarias_orphan_assets_then_a_block() -> None:
     """Assets before any block stay unowned; the first named block owns only what follows."""
     str_text = (
-        "Relação\r\nAAA\tAAA11\tX\r\nNOME\r\nContato:c\tTelefone:t\r\n\r\n"
+        "Título\r\nAAA\tAAA11\tX\r\nNOME\r\nContato:c\tTelefone:t\r\n\r\n"
         "Emissores\tAtivos\tSituação\r\nBBB\tBBB11\tY\r\n"
     )
     assert [
-        (d["INFERIDO_PARTICIPANTE"], d["ATIVOS"])
-        for d in parse_participants(str_text, bool_orphans=True)
+        (d["INFERIDO_PARTICIPANTE"], d["ATIVOS"]) for d in _parse(str_text, bool_orphans=True)
     ] == [
         (None, "AAA11"),
         ("NOME", "BBB11"),
@@ -217,10 +238,10 @@ def test_parse_depositarias_orphan_assets_then_a_block() -> None:
 def test_parse_strips_the_wrapper_from_every_coordenadores_cell() -> None:
     """``;`` leaves EMISSORES, ATIVOS and SITUACAO, and the wrapped header is skipped."""
     str_text = (
-        "T\r\nNOME\r\n;CONTATO:c\t;TELEFONE:t;\r\n\r\n;EMISSORES\t;ATIVOS\t;SITUAÇÃO\r\n"
+        "Título\r\nNOME\r\n;CONTATO:c\t;TELEFONE:t;\r\n\r\n;EMISSORES\t;ATIVOS\t;SITUAÇÃO\r\n"
         ";EMP\t;EMP11\t;Registrado\r\n"
     )
-    list_rows = parse_participants(str_text)
+    list_rows = _parse(str_text)
     assert [d["EMISSORES"] + d["ATIVOS"] + d["SITUACAO"] for d in list_rows] == [
         "EMPEMP11Registrado"
     ]
@@ -228,31 +249,29 @@ def test_parse_strips_the_wrapper_from_every_coordenadores_cell() -> None:
 
 def test_parse_name_without_contact_line_raises() -> None:
     """Assets under a name with no contact line must not go to the previous participant."""
-    str_text = (
-        "T\r\nA\r\nContato:c\tTelefone:t\r\nEmissores\tAtivos\tSituação\r\nB\r\nEMP\tEMP11\tX\r\n"
-    )
+    str_text = f"Título\r\nA\r\nContato:c\tTelefone:t\r\n{STR_HEADER}B\r\nEMP\tEMP11\tX\r\n"
     with pytest.raises(ValueError, match="without a contact line"):
-        parse_participants(str_text)
+        _parse(str_text)
 
 
 def test_parse_contact_without_name_raises() -> None:
     """A second contact line must not reuse the previous name."""
-    str_text = "T\r\nA\r\nContato:c\tTelefone:t\r\nContato:c\tTelefone:t\r\n"
+    str_text = "Título\r\nA\r\nContato:c\tTelefone:t\r\nContato:c\tTelefone:t\r\n"
     with pytest.raises(ValueError, match="without a name"):
-        parse_participants(str_text)
+        _parse(str_text)
 
 
 def test_parse_extra_tab_raises() -> None:
     """A line with three tabs is not a known shape."""
     with pytest.raises(ValueError, match="tab count"):
-        parse_participants("T\r\nA\r\nContato:c\tTelefone:t\r\nEMP\tEMP11\tX\t\r\n")
+        _parse("Título\r\nA\r\nContato:c\tTelefone:t\r\nEMP\tEMP11\tX\t\r\n")
 
 
 def test_parse_renamed_asset_header_raises() -> None:
     """A swapped header must fail instead of shifting the columns."""
-    str_text = "T\r\nA\r\nContato:c\tTelefone:t\r\nEmissores\tSituação\tAtivos\r\n"
+    str_text = "Título\r\nA\r\nContato:c\tTelefone:t\r\nEmissores\tSituação\tAtivos\r\n"
     with pytest.raises(ValueError, match="asset header"):
-        parse_participants(str_text)
+        _parse(str_text)
 
 
 @pytest.mark.parametrize(
@@ -260,62 +279,65 @@ def test_parse_renamed_asset_header_raises() -> None:
 )
 def test_parse_header_with_a_moved_or_renamed_first_label_raises(*, str_header: str) -> None:
     """The first row after a contact line is the header whatever its first cell says."""
-    str_text = f"T\r\nA\r\nContato:c\tTelefone:t\r\n\r\n{str_header}\r\nEMP\tEMP11\tX\r\n"
+    str_text = f"Título\r\nA\r\nContato:c\tTelefone:t\r\n\r\n{str_header}\r\nEMP\tEMP11\tX\r\n"
     with pytest.raises(ValueError, match="asset header"):
-        parse_participants(str_text)
+        _parse(str_text)
 
 
 def test_parse_first_block_without_contact_line_raises() -> None:
     """Without the orphan opt-in, assets under a contact-less first name are not dropped."""
     str_text = "Título\r\nNOME\r\nEmissores\tAtivos\tSituação\r\nEMP\tEMP11\tX\r\n"
     with pytest.raises(ValueError, match="outside any participant block"):
-        parse_participants(str_text)
+        _parse(str_text)
 
 
 def test_parse_first_block_without_name_line_raises() -> None:
     """The title must not become the participant of a block that lost its name line."""
     with pytest.raises(ValueError, match="without a name"):
-        parse_participants("Título\r\n\r\nContato:c\tTelefone:t\r\n")
+        _parse("Título\r\n\r\nContato:c\tTelefone:t\r\n")
 
 
 def test_parse_name_before_the_first_block_overwritten_raises() -> None:
     """Two name lines after the title would drop the first one."""
     with pytest.raises(ValueError, match="without a contact line"):
-        parse_participants("Título\r\nA\r\nB\r\nContato:c\tTelefone:t\r\n")
+        _parse("Título\r\nA\r\nB\r\nContato:c\tTelefone:t\r\n")
 
 
 def test_parse_orphans_then_name_without_contact_line_raises() -> None:
     """With orphans allowed, a contact-less name must still not be dropped."""
     str_text = "Título\r\nAAA\tAAA11\tX\r\nNOME\r\nEmissores\tAtivos\tSituação\r\n"
     with pytest.raises(ValueError, match="without a contact line"):
-        parse_participants(str_text, bool_orphans=True)
+        _parse(str_text, bool_orphans=True)
 
 
 def test_parse_name_overwritten_by_another_name_raises() -> None:
     """Two name lines in a row after a block opened would silently drop the first."""
-    str_text = "T\r\nA\r\nContato:c\tTelefone:t\r\nB\r\nC\r\nContato:c\tTelefone:t\r\n"
+    str_text = (
+        f"Título\r\nA\r\nContato:c\tTelefone:t\r\n{STR_HEADER}B\r\nC\r\n"
+        f"Contato:c\tTelefone:t\r\n{STR_HEADER}"
+    )
     with pytest.raises(ValueError, match="without a contact line"):
-        parse_participants(str_text)
+        _parse(str_text)
 
 
 def test_parse_trailing_name_without_contact_line_raises() -> None:
     """A download cut right after a name line must not lose that participant silently."""
     with pytest.raises(ValueError, match="without a contact line"):
-        parse_participants("T\r\nA\r\nContato:c\tTelefone:t\r\nB\r\n")
+        _parse(f"Título\r\nA\r\nContato:c\tTelefone:t\r\n{STR_HEADER}B\r\n")
 
 
 def test_parse_non_breaking_space_line_is_blank() -> None:
     """A line holding only U+00A0 between a name and its contact is not a name."""
-    str_text = "T\r\nA\r\n\xa0\r\nContato:c\tTelefone:t\r\n"
-    assert parse_participants(str_text)[0]["INFERIDO_PARTICIPANTE"] == "A"
+    str_text = f"Título\r\nA\r\n\xa0\r\nContato:c\tTelefone:t\r\n{STR_HEADER}"
+    assert _parse(str_text)[0]["INFERIDO_PARTICIPANTE"] == "A"
 
 
 def test_parse_keeps_a_next_line_character_inside_a_cell() -> None:
     """The latin-1 ellipsis (U+0085) is not a line break."""
     str_text = (
-        "T\r\nA\r\nContato:c\tTelefone:t\r\nEmissores\tAtivos\tSituação\r\nE\x85P\tX11\tS\r\n"
+        "Título\r\nA\r\nContato:c\tTelefone:t\r\nEmissores\tAtivos\tSituação\r\nE\x85P\tX11\tS\r\n"
     )
-    assert parse_participants(str_text)[0]["EMISSORES"] == "E\x85P"
+    assert _parse(str_text)[0]["EMISSORES"] == "E\x85P"
 
 
 def _write_bytes(
@@ -351,11 +373,14 @@ def _cached(tmp_path: Path) -> list[Path]:
 @pytest.mark.parametrize(
     "bytes_body",
     [
-        b"T\r\nNOME\r\nContato:c\tTele",
+        "Relação de Agentes Fiduciários\r\nNOME\r\nContato:c\tTele".encode("latin-1"),
         b"<html>erro</html>\r\n",
-        b"T\r\nA\r\nContato:c\tTelefone:t\r\nX\tY\tZ\tW\r\n",
+        "Relação de Agentes Fiduciários\r\n".encode("latin-1"),
+        "Relação de Agentes Fiduciários\r\nA\r\nContato:c\tTelefone:t\r\nX\tY\tZ\tW\r\n".encode(
+            "latin-1"
+        ),
     ],
-    ids=["cut_off", "html_page", "bad_layout"],
+    ids=["cut_off", "html_page", "title_only", "bad_layout"],
 )
 def test_refused_export_raises_and_is_evicted(*, tmp_path: Path, bytes_body: bytes) -> None:
     """A cut-off, row-less or malformed export raises and leaves nothing in the cache."""
@@ -390,3 +415,108 @@ def test_coordenadores_trailing_lone_wrapper_is_not_a_cut(tmp_path: Path) -> Non
         fn_download=partial(_write_bytes, bytes_body=bytes_body),
     )
     assert len(df_coord) > 0
+
+
+STR_BLOCK = f"A\r\nContato:c\tTelefone:t\r\n{STR_HEADER}EMP\tEMP11\tX\r\n"
+
+
+def test_parse_stray_header_after_a_lost_name_and_contact_raises() -> None:
+    """A block that lost its name and contact lines must not feed assets to the previous one."""
+    with pytest.raises(ValueError, match="header outside a freshly opened block"):
+        _parse(f"Título\r\n{STR_BLOCK}{STR_HEADER}EMP2\tEMP22\tY\r\n")
+
+
+def test_parse_stray_header_among_orphan_rows_raises() -> None:
+    """Orphan mode does not excuse a header row among the unowned assets."""
+    with pytest.raises(ValueError, match="header outside a freshly opened block"):
+        _parse(f"Título\r\nAAA\tAAA11\tX\r\n{STR_HEADER}", bool_orphans=True)
+
+
+def test_parse_cut_right_after_a_contact_line_raises() -> None:
+    """A download cut after a contact line is a block with no header, not a participant."""
+    with pytest.raises(ValueError, match="without its asset header"):
+        _parse(f"Título\r\n{STR_BLOCK}B\r\nContato:c\tTelefone:t\r\n")
+
+
+def test_parse_new_block_before_the_previous_header_raises() -> None:
+    """A name line while the previous block still waits for its header drops that block."""
+    with pytest.raises(ValueError, match="without its asset header"):
+        _parse("Título\r\nA\r\nContato:c\tTelefone:t\r\nB\r\nContato:c\tTelefone:t\r\n")
+
+
+@pytest.mark.parametrize(
+    "str_contact",
+    [
+        "Contato:c\tContato:d",
+        "Telefone:t\tContato:c",
+        "Contato:c\tTelefone",
+        "Contato\tTelefone:t",
+    ],
+    ids=["duplicate", "swapped", "no_colon_phone", "no_colon_contact"],
+)
+def test_parse_malformed_contact_labels_raise(*, str_contact: str) -> None:
+    """Contact labels must be Contato then Telefone, once each, each with a colon."""
+    with pytest.raises(ValueError, match="contact label"):
+        _parse(f"Título\r\nA\r\n{str_contact}\r\n{STR_HEADER}")
+
+
+def test_parse_contact_value_keeps_inner_colons() -> None:
+    """Only the first colon splits label from value."""
+    list_rows = _parse(f"Título\r\nA\r\nContato:a:b\tTelefone:t\r\n{STR_HEADER}")
+    assert list_rows[0]["CONTATO"] == "a:b"
+
+
+@pytest.mark.parametrize(
+    "str_body",
+    [
+        "",
+        "\r\n \r\n",
+        "<html>\r\n",
+        "Outro título\r\nA\r\nContato:c\tTelefone:t\r\n",
+        "A\tB\tC\r\n",
+    ],
+    ids=["empty", "blank", "html", "other_title", "asset_first"],
+)
+def test_parse_unexpected_title_raises(*, str_body: str) -> None:
+    """The first non-blank line must be the expected title, as a name line."""
+    with pytest.raises(ValueError, match="unexpected title"):
+        _parse(str_body)
+
+
+def test_parse_title_ignores_case_accents_and_trailing_text() -> None:
+    """The coordenadores title carries a timestamp and upper-case accents."""
+    list_rows = parse_participants(
+        f"TÍTULO - GERADO EM 23/12/2026\r\n{STR_BLOCK}", str_title="Título - gerado em"
+    )
+    assert [d["ATIVOS"] for d in list_rows] == ["EMP11"]
+
+
+def test_parse_orphans_without_any_block_raises() -> None:
+    """Orphan mode with no participant block is not an SND export."""
+    with pytest.raises(ValueError, match="no participant block"):
+        _parse("Título\r\nAAA\tAAA11\tX\r\n", bool_orphans=True)
+
+
+def test_parse_orphans_then_a_block_still_reads() -> None:
+    """The orphan opt-in keeps working when a block follows the unowned rows."""
+    list_rows = _parse(f"Título\r\nAAA\tAAA11\tX\r\n{STR_BLOCK}", bool_orphans=True)
+    assert [d["INFERIDO_PARTICIPANTE"] for d in list_rows] == [None, "A"]
+
+
+def test_title_only_export_raises_no_participant_row(tmp_path: Path) -> None:
+    """A valid title with no block is refused by the empty-frame check, not the title check."""
+    bytes_body = "Relação de Agentes Fiduciários\r\n".encode("latin-1")
+    with pytest.raises(ValueError, match="holds no participant row"):
+        read_agentes_fiduciarios(
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_write_bytes, bytes_body=bytes_body),
+        )
+
+
+def test_parse_contact_error_never_echoes_the_cells() -> None:
+    """A malformed contact line must not put a name or phone number in the exception."""
+    with pytest.raises(ValueError, match="contact label") as cls_info:
+        _parse(f"Título\r\nA\r\nContato Maria Silva\tTelefone 11 99999-0000\r\n{STR_HEADER}")
+    str_message = str(cls_info.value)
+    assert ("Maria" in str_message, "99999" in str_message) == (False, False)
