@@ -262,15 +262,15 @@ def read_stock_by_asset(
         range without a stock day of the asset.
     """
     _require_asset_code(str_asset)
+    str_asset = str_asset.upper()
     _require_range(dt_start=dt_start, dt_end=dt_end)
     str_url = (
         f"{_URL_BASE}estoqueporativo_e.asp?dt_ini={dt_start:{_FMT_DATE}}"
         f"&dt_fim={dt_end:{_FMT_DATE}}&ativo={quote(str_asset)}&moeda=1&Op_exc=False&cab="
     )
-    str_code = str_asset.upper().replace(" ", "_")
     path_export = _fetch(
         str_url,
-        str_key=f"snd-stock-asset-{str_code}-{dt_start:%Y%m%d}-{dt_end:%Y%m%d}",
+        str_key=f"snd-stock-asset-{str_asset.replace(' ', '_')}-{dt_start:%Y%m%d}-{dt_end:%Y%m%d}",
         dt_reference=dt_reference,
         path_cache_dir=path_cache_dir,
         bool_use_cache=bool_use_cache,

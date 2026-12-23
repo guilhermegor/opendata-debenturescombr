@@ -380,7 +380,7 @@ linhas em dias úteis. Uma faixa sem dia de estoque (fim de semana, data futura)
 `dt_start` levanta `ValueError`. Uma exportação cortada no meio de uma linha, fora do contrato,
 com célula malformada ou com dia fora da faixa levanta `ValueError` e sai do cache. Um corte
 exatamente na fronteira de uma linha não é visível no conteúdo: quem o recusa é a checagem de
-`Content-Length` do download (`OSError`, nada é gravado no cache).
+`Content-Length` do download (`OSError`, nada é gravado no cache; os dois endpoints enviam `Content-Length`, medido em 23/12/2026, e um `fn_download` injetado que não o confira fica sem essa garantia).
 
 ```python
 from datetime import date

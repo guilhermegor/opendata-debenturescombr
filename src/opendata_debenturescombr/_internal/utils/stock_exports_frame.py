@@ -111,9 +111,11 @@ def _typed(df_text: pd.DataFrame) -> pd.DataFrame:
 def require_days_within(df_stock: pd.DataFrame, *, dt_start: date, dt_end: date) -> pd.DataFrame:
     """Return ``df_stock`` unchanged, refusing a ``DATA`` day outside ``dt_start``..``dt_end``.
 
-    The source filters by day today (measured 2026-12-22); this catches it if that changes.
+    The source filters by day today (measured 2026-12-22); this catches it if that changes. A
+    ``datetime`` bound is cut to its day, since ``DATA`` holds ``date`` and the two do not compare.
     """
-    if not df_stock["DATA"].between(dt_start, dt_end).all():
+    dt_first, dt_last = pd.Timestamp(dt_start).date(), pd.Timestamp(dt_end).date()
+    if not df_stock["DATA"].between(dt_first, dt_last).all():
         raise ValueError(f"SND stock export holds a day outside {dt_start}..{dt_end}")
     return df_stock
 

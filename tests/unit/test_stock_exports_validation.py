@@ -1,6 +1,6 @@
 """Unit tests for what the SND stock export readers refuse (fixture-backed, no network)."""
 
-from datetime import date
+from datetime import date, datetime
 from functools import partial
 from pathlib import Path
 from unittest.mock import Mock
@@ -271,7 +271,14 @@ def test_read_stock_by_period_evicts_a_malformed_cell_and_downloads_again(
             ),
         )
     assert not list(tmp_path.glob("*.txt"))
-    _read_period(BYTES_PERIOD, path_cache_dir=tmp_path)
+    read_stock_by_period(
+        dt_start=DT_START,
+        dt_end=DT_END,
+        dt_reference=DT_END,
+        path_cache_dir=tmp_path,
+        fn_download=_serve_bytes(BYTES_PERIOD, list_urls=list_urls),
+    )
+    assert len(list_urls) == 2
 
 
 @pytest.mark.parametrize(
@@ -323,8 +330,24 @@ def test_read_stock_by_asset_shares_one_cache_entry_across_letter_cases(tmp_path
     fn_download = _serve_bytes(BYTES_ASSET, list_urls=list_urls)
     kwargs = {"dt_start": DT_START, "dt_end": DT_END, "dt_reference": DT_END}
     read_stock_by_asset("EPRR11", **kwargs, path_cache_dir=tmp_path, fn_download=fn_download)
-    read_stock_by_asset("eprr11", **kwargs, path_cache_dir=tmp_path, fn_download=fn_download)
+    df_lower = read_stock_by_asset(
+        "eprr11", **kwargs, path_cache_dir=tmp_path, fn_download=fn_download
+    )
     assert len(list_urls) == 1
+    assert set(df_lower["url"]) == {list_urls[0]}
+    assert "&ativo=EPRR11&" in list_urls[0]
+
+
+def test_read_stock_by_period_accepts_datetime_bounds(tmp_path: Path) -> None:
+    """A ``datetime`` is a ``date``: the range check compares days, not mixed types."""
+    df_period = read_stock_by_period(
+        dt_start=datetime(2026, 12, 1, 9, 30),
+        dt_end=datetime(2026, 12, 21, 18, 0),
+        dt_reference=DT_END,
+        path_cache_dir=tmp_path,
+        fn_download=_serve_bytes(BYTES_PERIOD, list_urls=[]),
+    )
+    assert not df_period.empty
 
 
 def test_read_stock_by_asset_reads_a_code_with_a_space(tmp_path: Path) -> None:
