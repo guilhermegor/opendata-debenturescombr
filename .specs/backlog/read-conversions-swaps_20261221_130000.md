@@ -7,4 +7,4 @@ Ledger for `read_conversions_swaps`, the reader of `conversoes-permutas_e.asp`.
 - [x] `FIM` `Indeterminada` and any `-` cell (`CLASSE` today) becomes missing, not parse errors
 - [x] Stamp provenance (`url`, `updated_at`)
 - [x] Document the public reader in `docs/api/reference.md`
-- [ ] Type `PARIDADE` once its numeric form is observed in the live export
+- [ ] If `PARIDADE` ever turns numeric in the live export, add a parsed column and keep the text one

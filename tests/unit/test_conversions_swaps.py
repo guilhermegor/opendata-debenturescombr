@@ -1,6 +1,7 @@
 """Unit tests for the SND conversions and swaps reader (fixture-backed, no network)."""
 
 from datetime import date
+from functools import partial
 from pathlib import Path
 import shutil
 
@@ -16,6 +17,7 @@ from opendata_debenturescombr._internal.utils.snd_export import (
     strip_footer,
     strip_preamble,
 )
+from opendata_debenturescombr._internal.utils.tabular_reader import ContractError
 from opendata_debenturescombr.conversions_swaps import (
     URL_CONVERSIONS_SWAPS,
     read_conversions_swaps,
@@ -170,3 +172,111 @@ def test_read_conversions_swaps_rejects_an_export_without_header(tmp_path: Path)
         read_conversions_swaps(
             dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_serve_bad
         )
+
+
+_STR_HEAD = (
+    "Titulo\r\n\r\nC\xf3digo do Ativo\tNome da Empresa\tInicio (dd/mm/aaaa)\t"
+    "Fim (dd/mm/aaaa)\tClasse\tParidade\tSitua\xe7\xe3o\t\r\n"
+)
+_STR_ROW = "AAAA11\tEMP\t01/11/2002\t{fim}\t-\tx\tRegistrado\r\n"
+
+
+def _download_text(
+    str_url: str, *, path_dest: Path, int_timeout_s: int = 0, str_text: str = ""
+) -> Path:
+    """Write fixed latin-1 text to the cache path (bind ``str_text`` with ``partial``)."""
+    path_dest.write_bytes(str_text.encode(STR_SND_ENCODING))
+    return path_dest
+
+
+def _download_recording(
+    str_url: str, *, path_dest: Path, int_timeout_s: int = 0, list_urls: list[str]
+) -> Path:
+    """Record the requested URL, then serve the fixture (bind ``list_urls`` with ``partial``)."""
+    list_urls.append(str_url)
+    return _fake_download(str_url, path_dest=path_dest)
+
+
+def _read_text(str_text: str, *, path_cache: Path) -> pd.DataFrame:
+    """Read a synthetic export through the public function."""
+    return read_conversions_swaps(
+        dt_reference=DT_DAY,
+        path_cache_dir=path_cache,
+        fn_download=partial(_download_text, str_text=str_text),
+    )
+
+
+def test_read_conversions_swaps_lists_the_literal_codes(df_swaps: pd.DataFrame) -> None:
+    """The six fixture codes, not derived from the helpers under test."""
+    assert df_swaps["CODIGO_DO_ATIVO"].tolist() == [f"TCTB{i}2" for i in range(1, 7)]
+
+
+def test_read_conversions_swaps_downloads_the_literal_url(tmp_path: Path) -> None:
+    """The reader asks for the real export URL."""
+    list_urls: list[str] = []
+    read_conversions_swaps(
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_download_recording, list_urls=list_urls),
+    )
+    assert list_urls == [
+        "https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/"
+        "conversoes-permutas_e.asp"
+    ]
+
+
+def test_read_conversions_swaps_parses_a_closed_window(tmp_path: Path) -> None:
+    """A real end date becomes a ``date``."""
+    df_out = _read_text(_STR_HEAD + _STR_ROW.format(fim="31/12/2030"), path_cache=tmp_path)
+    assert df_out["FIM"].iloc[0] == date(2030, 12, 31)
+
+
+def test_read_conversions_swaps_turns_a_blank_end_into_missing(tmp_path: Path) -> None:
+    """A blank ``Fim`` is missing."""
+    df_out = _read_text(_STR_HEAD + _STR_ROW.format(fim=""), path_cache=tmp_path)
+    assert df_out["FIM"].isna().all()
+
+
+def test_read_conversions_swaps_rejects_a_malformed_date_and_evicts(tmp_path: Path) -> None:
+    """A date of another shape raises and the cached file is removed."""
+    with pytest.raises(ValueError, match="time data"):
+        _read_text(_STR_HEAD + _STR_ROW.format(fim="2030-12-31"), path_cache=tmp_path)
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_conversions_swaps_evicts_on_a_missing_column(tmp_path: Path) -> None:
+    """A header lacking a required column raises ``ContractError`` and evicts the file."""
+    str_cut = _STR_HEAD.replace("\tSitua\xe7\xe3o", "")
+    with pytest.raises(ContractError):
+        _read_text(
+            str_cut + _STR_ROW.format(fim="").rsplit("\t", 1)[0] + "\r\n", path_cache=tmp_path
+        )
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_conversions_swaps_rejects_an_extra_header_column(tmp_path: Path) -> None:
+    """A new named column raises instead of passing through, and evicts the file."""
+    str_wide = _STR_HEAD.replace("Situa\xe7\xe3o\t", "Situa\xe7\xe3o\tExtra")
+    with pytest.raises(ValueError, match="header differs"):
+        _read_text(str_wide + _STR_ROW.format(fim=""), path_cache=tmp_path)
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_conversions_swaps_rejects_a_short_row(tmp_path: Path) -> None:
+    """A row with fewer cells than the header raises instead of padding."""
+    with pytest.raises(ValueError, match="unexpected width"):
+        _read_text(_STR_HEAD + "AAAA11\tEMP\t01/11/2002\r\n", path_cache=tmp_path)
+
+
+def test_read_conversions_swaps_rejects_data_past_the_last_column(tmp_path: Path) -> None:
+    """A row with data in the trailing cell raises instead of being dropped."""
+    with pytest.raises(ValueError, match="unexpected width"):
+        _read_text(
+            _STR_HEAD + _STR_ROW.format(fim="").rstrip() + "\textra\r\n", path_cache=tmp_path
+        )
+
+
+def test_read_conversions_swaps_keeps_typed_columns_when_empty(tmp_path: Path) -> None:
+    """A header-only export is an empty frame that still has every column."""
+    df_out = _read_text(_STR_HEAD + "NOTAS: x\r\n", path_cache=tmp_path)
+    assert (len(df_out), "CODIGO_DO_ATIVO" in df_out.columns) == (0, True)

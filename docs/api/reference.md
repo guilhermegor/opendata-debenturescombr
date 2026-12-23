@@ -447,10 +447,11 @@ Lê a exportação "Conversões / Permutas" do SND de <https://www.debentures.co
 ### `read_conversions_swaps(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
 
 Baixa a exportação do dia (com cache diário), descarta o preâmbulo e a legenda `NOTAS:`, valida
-as 7 colunas da fonte e devolve uma linha por ativo: `CODIGO_DO_ATIVO`, `NOME_DA_EMPRESA`,
+as 7 colunas da fonte e devolve uma linha por linha da fonte (a exportação lista só debêntures conversíveis ou permutáveis; a de 2026-12-21 trazia seis linhas, todas de um emissor): `CODIGO_DO_ATIVO`, `NOME_DA_EMPRESA`,
 `INICIO` e `FIM` (`date`), `CLASSE`, `PARIDADE` e `SITUACAO`, seguidas das colunas de
 proveniência `url` e `updated_at`. `FIM` fica vazio quando a fonte diz `Indeterminada`, e
-`PARIDADE` fica vazio quando a fonte traz `-`.
+qualquer célula com `-` fica vazia (na exportação real, `CLASSE`). Cabeçalho com coluna extra, linha de
+largura errada ou data malformada levantam `ValueError` e removem o arquivo do cache.
 
 ```python
 from opendata_debenturescombr import read_conversions_swaps

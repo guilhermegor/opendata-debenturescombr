@@ -20,6 +20,7 @@ from opendata_debenturescombr._internal.config.contracts.conversions_swaps impor
 )
 from opendata_debenturescombr._internal.utils.conversions_swaps_frame import (
     normalise_conversions_swaps,
+    require_row_width,
 )
 from opendata_debenturescombr._internal.utils.daily_cache import (
     download_daily,
@@ -35,7 +36,7 @@ from opendata_debenturescombr._internal.utils.snd_export import (
     strip_footer,
     strip_preamble,
 )
-from opendata_debenturescombr._internal.utils.tabular_reader import read_table
+from opendata_debenturescombr._internal.utils.tabular_reader import ContractError, read_table
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -43,6 +44,28 @@ URL_CONVERSIONS_SWAPS = (
     "https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/"
     "conversoes-permutas_e.asp"
 )
+
+
+@type_checker
+def _parse_export(bytes_export: bytes) -> pd.DataFrame:
+    """Read the export bytes into the typed frame, without provenance columns."""
+    bytes_body = strip_footer(
+        strip_preamble(bytes_export, str_first_label=STR_FIRST_LABEL_CONVERSIONS),
+        str_footer_label="NOTAS:",
+    )
+    with tempfile.TemporaryDirectory() as str_tmp:
+        path_body = Path(str_tmp) / "body.csv"
+        path_body.write_bytes(bytes_body)
+        df_raw = read_table(
+            path_body,
+            str_sheet="",
+            dict_dtypes=dict.fromkeys(CONTRACT_CONVERSIONS_SWAPS.tuple_required, "str"),
+            cls_contract=CONTRACT_CONVERSIONS_SWAPS,
+            str_csv_sep="\t",
+            str_encoding=STR_SND_ENCODING,
+        )
+    require_row_width(bytes_body, str_encoding=STR_SND_ENCODING)
+    return normalise_conversions_swaps(df_raw)
 
 
 @type_checker
@@ -71,15 +94,22 @@ def read_conversions_swaps(
     Returns
     -------
     pd.DataFrame
-        One row per asset: ``CODIGO_DO_ATIVO``, ``NOME_DA_EMPRESA``, ``INICIO`` and ``FIM``
-        (``date``; ``FIM`` is missing when the source says ``Indeterminada``), ``CLASSE``
+        One row per source line (the export lists only convertible or swappable debentures;
+        the live export held six lines, all of one issuer): ``CODIGO_DO_ATIVO``,
+        ``NOME_DA_EMPRESA``, ``INICIO`` and ``FIM`` (``date``; ``FIM`` is missing when the source
+        says ``Indeterminada``), ``CLASSE``
         (text; missing for ``-``), ``PARIDADE`` and ``SITUACAO`` (text), then the provenance
         columns.
 
     Raises
     ------
     ValueError
-        When the export has no header row or a date cell holds text of another shape.
+        When the export has no header row, the header has an extra column, a row has the wrong
+        width or a date cell holds text of another shape (the cached export is then evicted).
+    ContractError
+        When a required column is missing from the header (evicted too).
+    OSError
+        On a transport failure or a download cut short of its ``Content-Length``.
     """
     path_export = download_daily(
         URL_CONVERSIONS_SWAPS,
@@ -91,23 +121,13 @@ def read_conversions_swaps(
         fn_download=fn_download,
     )
     bytes_export = path_export.read_bytes()
-    bytes_body = strip_footer(
-        strip_preamble(bytes_export, str_first_label=STR_FIRST_LABEL_CONVERSIONS),
-        str_footer_label="NOTAS:",
-    )
-    with tempfile.TemporaryDirectory() as str_tmp:
-        path_body = Path(str_tmp) / "body.csv"
-        path_body.write_bytes(bytes_body)
-        df_raw = read_table(
-            path_body,
-            str_sheet="",
-            dict_dtypes=dict.fromkeys(CONTRACT_CONVERSIONS_SWAPS.tuple_required, "str"),
-            cls_contract=CONTRACT_CONVERSIONS_SWAPS,
-            str_csv_sep="\t",
-            str_encoding=STR_SND_ENCODING,
-        )
+    try:
+        df_typed = _parse_export(bytes_export)
+    except (ValueError, ContractError):
+        path_export.unlink(missing_ok=True)
+        raise
     return stamp_provenance(
-        normalise_conversions_swaps(df_raw),
+        df_typed,
         str_url=URL_CONVERSIONS_SWAPS,
         cls_contract=CONTRACT_CONVERSIONS_SWAPS,
         str_content_hash=hashlib.sha256(bytes_export).hexdigest(),
