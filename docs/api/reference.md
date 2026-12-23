@@ -493,7 +493,7 @@ abaixo, cada ativo inadimplente nela; a data é repetida em cada linha. Colunas:
 (`date`; a fonte não rotula a coluna), `ATIVO` (`EMISSOR - CÓDIGO`), `MOTIVO` e
 `INFERIDO_CODIGO_DO_ATIVO`, seguidas de `url` e `updated_at`. A maior parte do histórico está em
 ativos já excluídos, por isso `bool_include_excluded` vale `True` por padrão.
-O filtro de data atua sobre a data da linha de inadimplência (medido ao vivo, 2026-12-23); o código do ativo é comparado sem distinguir maiúsculas, e `dt_fim` anterior a `dt_ini` levanta `ValueError` antes de qualquer download (a fonte o responderia como "sem resultado").
+O filtro de data atua sobre a data da linha de inadimplência (medido ao vivo, 2026-12-23); o código do ativo é comparado sem distinguir maiúsculas, e `dt_end` anterior a `dt_start` levanta `ValueError` antes de qualquer download (a fonte o responderia como "sem resultado"). Uma data fora do intervalo pedido, uma célula `ATIVO` que não seja `EMISSOR - CÓDIGO`, uma linha aberta antes de a anterior fechar e uma página sem linhas e sem o aviso "Não existe resposta" no texto visível levantam `ValueError` e a página em cache é descartada; as páginas HTML são lidas como latin-1.
 
 ```python
 from datetime import date
@@ -518,6 +518,12 @@ página recusa a consulta). O filtro não é exposto; filtre `DELIBERACAO` no re
 Lê o diário (`Diário`) de um ativo: uma linha por entrada `Data` / `Texto`, com `ATIVO`, `SERIE`,
 `SITUACAO` e `CRITERIO_DE_CALCULO` repetidos, `DATA` (`date`) e `TEXTO` (texto livre), seguidos de
 `url` e `updated_at`. Não usa o cache diário, que recusa arquivos vazios.
+
+Limites conhecidos: uma exportação com um segundo bloco `Ativo` levanta `ValueError` (as entradas
+seriam rotuladas com o primeiro ativo), e uma linha do texto livre que comece com `Data` ou
+`Ativo` seguido de dois-pontos e tabulação é indistinguível de um cabeçalho, então a exportação também levanta.
+Um texto com aspas internas (`"A" e "B"`) mantém as aspas externas, pois não há como separá-las do
+conteúdo.
 
 ### `URL_DEFAULTS`, `URL_RENEGOTIATIONS`, `URL_DAILY_JOURNAL`
 

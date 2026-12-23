@@ -13,7 +13,7 @@ is refused), so it is not exposed; filter ``DELIBERACAO`` on the returned frame 
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from functools import partial
 import hashlib
 from pathlib import Path
@@ -114,6 +114,21 @@ def _require_asset(df_frame: pd.DataFrame, *, str_column: str, str_asset_code: s
 
 
 @type_checker
+def _as_date(dt_value: date) -> date:
+    """Return the calendar day of a ``date`` or ``datetime`` (the frames hold plain dates)."""
+    return dt_value.date() if isinstance(dt_value, datetime) else dt_value
+
+
+@type_checker
+def _require_dates_in_range(
+    df_frame: pd.DataFrame, *, str_column: str, dt_start: date, dt_end: date
+) -> None:
+    """Raise when the source returns a date outside the range that was asked for."""
+    if not df_frame[str_column].between(_as_date(dt_start), _as_date(dt_end)).all():
+        raise ValueError(f"{str_column} holds dates outside {dt_start} to {dt_end}")
+
+
+@type_checker
 def _read_page(
     str_url: str,
     *,
@@ -141,10 +156,13 @@ def _parse_page(
     *,
     str_url: str,
     str_asset_code: str,
+    str_date_column: str,
+    dt_start: date,
+    dt_end: date,
     fn_parse: Callable[[bytes], pd.DataFrame],
     cls_contract: FileContract,
 ) -> pd.DataFrame:
-    """Parse a cached page, check its asset and stamp provenance.
+    """Parse a cached page, check its asset and dates, and stamp provenance.
 
     A parse or contract failure evicts the cached file, so a bad page is not served again.
     """
@@ -153,6 +171,9 @@ def _parse_page(
         df_frame = fn_parse(bytes_page)
         _require_asset(
             df_frame, str_column="INFERIDO_CODIGO_DO_ATIVO", str_asset_code=str_asset_code
+        )
+        _require_dates_in_range(
+            df_frame, str_column=str_date_column, dt_start=dt_start, dt_end=dt_end
         )
     except (ValueError, ContractError):
         path_page.unlink(missing_ok=True)
@@ -229,8 +250,8 @@ def read_defaults(
     ------
     ValueError
         When ``str_asset_code`` is not alphanumeric, ``dt_end`` precedes ``dt_start``, the
-        source returns another asset, or the page layout differs from the pinned contract (the
-        cached page is then evicted).
+        source returns another asset or a date outside the range, or the page layout differs
+        from the pinned contract (the cached page is then evicted).
     """
     _require_range(dt_start=dt_start, dt_end=dt_end)
     str_url = _history_url(
@@ -253,6 +274,9 @@ def read_defaults(
         path_page,
         str_url=str_url,
         str_asset_code=str_asset_code,
+        str_date_column="INFERIDO_DATA",
+        dt_start=dt_start,
+        dt_end=dt_end,
         fn_parse=partial(parse_defaults, cls_contract=CONTRACT_DEFAULTS),
         cls_contract=CONTRACT_DEFAULTS,
     )
@@ -304,8 +328,8 @@ def read_renegotiations(
     ------
     ValueError
         When ``str_asset_code`` is not alphanumeric, ``dt_end`` precedes ``dt_start``, the
-        source returns another asset, or the page layout differs from the pinned contract (the
-        cached page is then evicted).
+        source returns another asset or a date outside the range, or the page layout differs
+        from the pinned contract (the cached page is then evicted).
     """
     _require_range(dt_start=dt_start, dt_end=dt_end)
     str_url = _history_url(
@@ -328,6 +352,9 @@ def read_renegotiations(
         path_page,
         str_url=str_url,
         str_asset_code=str_asset_code,
+        str_date_column="DATA_DE_REPACTUACAO",
+        dt_start=dt_start,
+        dt_end=dt_end,
         fn_parse=partial(parse_renegotiations, cls_contract=CONTRACT_RENEGOTIATIONS),
         cls_contract=CONTRACT_RENEGOTIATIONS,
     )
@@ -361,8 +388,10 @@ def read_daily_journal(
     Raises
     ------
     ValueError
-        When ``str_asset_code`` is empty or not alphanumeric, or the export layout differs
-        from the pinned contract.
+        When ``str_asset_code`` is empty or not alphanumeric, the export layout differs from
+        the pinned contract, or the export holds a second asset block. A free-text line that
+        starts with ``Data`` or ``Ativo`` followed by a colon and a tab is indistinguishable from
+        a header, so such an export raises too.
     """
     _check_asset_code(str_asset_code, bool_allow_empty=False)
     str_query = urlencode({"op_exc": "", "emissor": "", "ativo": str_asset_code})
