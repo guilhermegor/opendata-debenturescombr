@@ -14,8 +14,7 @@ import re
 
 import pandas as pd
 
-from opendata_debenturescombr._internal.utils.characteristics_frame import _to_decimal
-from opendata_debenturescombr._internal.utils.snd_export import upper_snake
+from opendata_debenturescombr._internal.utils.snd_export import to_decimal, upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -66,27 +65,27 @@ def require_total_line(bytes_body: bytes) -> None:
 
 
 @type_checker
-def _clean_text(ser_raw: pd.Series) -> pd.Series:
+def clean_text(ser_raw: pd.Series) -> pd.Series:
     """Strip every cell and turn blanks and the ``-`` placeholder into missing values."""
     ser_stripped = ser_raw.astype("string").str.strip()
     return ser_stripped.mask(ser_stripped.isin(_SET_MISSING) | ser_stripped.isna(), pd.NA)
 
 
 @type_checker
-def _to_date(ser_text: pd.Series) -> pd.Series:
+def to_date(ser_text: pd.Series) -> pd.Series:
     """Parse ``dd/mm/yyyy`` text to ``date`` (missing stays missing; other text raises)."""
     return pd.to_datetime(ser_text, format="%d/%m/%Y", errors="raise").dt.date
 
 
 @type_checker
-def _identity(ser_text: pd.Series) -> pd.Series:
+def identity(ser_text: pd.Series) -> pd.Series:
     """Return a text column unchanged."""
     return ser_text
 
 
 _DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
-    **dict.fromkeys(TUPLE_DATE_COLS, _to_date),
-    **dict.fromkeys(TUPLE_DECIMAL_COLS, _to_decimal),
+    **dict.fromkeys(TUPLE_DATE_COLS, to_date),
+    **dict.fromkeys(TUPLE_DECIMAL_COLS, to_decimal),
 }
 
 
@@ -124,11 +123,11 @@ def normalise_stock_to_mature(df_raw: pd.DataFrame) -> pd.DataFrame:
         has no asset code (the layout changed).
     """
     df_named = df_raw.loc[:, ~df_raw.columns.str.startswith("Unnamed")]
-    df_text = df_named.rename(columns=upper_snake).apply(_clean_text)
+    df_text = df_named.rename(columns=upper_snake).apply(clean_text)
     df_assets = _drop_total_row(df_text)
     return pd.DataFrame(
         {
-            str_col: _DICT_PARSERS.get(str(str_col), _identity)(df_assets[str_col])
+            str_col: _DICT_PARSERS.get(str(str_col), identity)(df_assets[str_col])
             for str_col in df_assets.columns
         },
         index=df_assets.index,

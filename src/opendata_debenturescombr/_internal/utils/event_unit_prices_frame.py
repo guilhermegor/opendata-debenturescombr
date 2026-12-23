@@ -12,8 +12,7 @@ import re
 
 import pandas as pd
 
-from opendata_debenturescombr._internal.utils.characteristics_frame import _to_decimal
-from opendata_debenturescombr._internal.utils.snd_export import upper_snake
+from opendata_debenturescombr._internal.utils.snd_export import to_decimal, upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -61,7 +60,7 @@ def _identity(ser_text: pd.Series) -> pd.Series:
 
 _DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
     "DATA": _to_date,
-    "PU_DE_EVENTO": _to_decimal,
+    "PU_DE_EVENTO": to_decimal,
 }
 
 

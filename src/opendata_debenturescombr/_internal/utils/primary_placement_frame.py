@@ -17,14 +17,15 @@ from collections.abc import Callable
 
 import pandas as pd
 
-from opendata_debenturescombr._internal.utils.characteristics_frame import (
-    _clean_text,
-    _identity,
-    _to_date,
-    _to_decimal,
-)
 from opendata_debenturescombr._internal.utils.retry import LogEmitter
-from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, upper_snake
+from opendata_debenturescombr._internal.utils.snd_export import (
+    STR_SND_ENCODING,
+    clean_text,
+    identity,
+    to_date,
+    to_decimal,
+    upper_snake,
+)
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -143,7 +144,7 @@ def _drop_unnamed(df_raw: pd.DataFrame) -> pd.DataFrame:
     The error names the first such column, its position and the first data row holding a value.
     """
     bool_unnamed = df_raw.columns.str.startswith("Unnamed:")
-    df_filled = df_raw.loc[:, bool_unnamed].apply(_clean_text).dropna(axis=1, how="all")
+    df_filled = df_raw.loc[:, bool_unnamed].apply(clean_text).dropna(axis=1, how="all")
     if not df_filled.empty:
         str_col = df_filled.columns[0]
         int_row = df_filled[str_col].first_valid_index()
@@ -192,12 +193,12 @@ def _normalise(
     """
     df_named = _drop_unnamed(_require_default_index(df_raw))
     df_text = pd.DataFrame(
-        {_rename(str_col): _clean_text(df_named[str_col]) for str_col in df_named.columns}
+        {_rename(str_col): clean_text(df_named[str_col]) for str_col in df_named.columns}
     )
     df_rows = _drop_padding(df_text, cls_logger=cls_logger, str_export=str_export)
     return pd.DataFrame(
         {
-            str_col: dict_parsers.get(str_col, _identity)(df_rows[str_col])
+            str_col: dict_parsers.get(str_col, identity)(df_rows[str_col])
             for str_col in df_rows.columns
         },
         index=df_rows.index,
@@ -235,8 +236,8 @@ def normalise_commission(
         cls_logger=cls_logger,
         str_export=str_export,
         dict_parsers={
-            **dict.fromkeys(TUPLE_COMMISSION_DATE_COLS, _to_date),
-            **dict.fromkeys(TUPLE_COMMISSION_DECIMAL_COLS, _to_decimal),
+            **dict.fromkeys(TUPLE_COMMISSION_DATE_COLS, to_date),
+            **dict.fromkeys(TUPLE_COMMISSION_DECIMAL_COLS, to_decimal),
         },
     )
 
@@ -282,8 +283,8 @@ def normalise_destination(
         cls_logger=cls_logger,
         str_export=str_export,
         dict_parsers={
-            **dict.fromkeys(TUPLE_DESTINATION_DATE_COLS, _to_date),
-            **dict.fromkeys(TUPLE_DESTINATION_DECIMAL_COLS, _to_decimal),
+            **dict.fromkeys(TUPLE_DESTINATION_DATE_COLS, to_date),
+            **dict.fromkeys(TUPLE_DESTINATION_DECIMAL_COLS, to_decimal),
             **dict.fromkeys(list_count_cols, _to_integer),
         },
     )
@@ -318,5 +319,5 @@ def normalise_programs(
         df_raw=df_raw,
         cls_logger=cls_logger,
         str_export=str_export,
-        dict_parsers=dict.fromkeys(TUPLE_PROGRAMS_DECIMAL_COLS, _to_decimal),
+        dict_parsers=dict.fromkeys(TUPLE_PROGRAMS_DECIMAL_COLS, to_decimal),
     )

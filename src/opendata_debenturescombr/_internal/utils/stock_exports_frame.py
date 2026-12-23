@@ -15,12 +15,13 @@ import re
 
 import pandas as pd
 
-from opendata_debenturescombr._internal.utils.characteristics_frame import (
-    _clean_text,
-    _to_date,
-    _to_decimal,
+from opendata_debenturescombr._internal.utils.snd_export import (
+    STR_SND_ENCODING,
+    clean_text,
+    to_date,
+    to_decimal,
+    upper_snake,
 )
-from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -86,12 +87,12 @@ def _text_frame(
 
 
 @type_checker
-def _identity(ser_text: pd.Series) -> pd.Series:
+def identity(ser_text: pd.Series) -> pd.Series:
     """Return a text column unchanged."""
     return ser_text
 
 
-_DICT_PARSERS = {"DATA": _to_date, "MOEDA": _identity}
+_DICT_PARSERS = {"DATA": to_date, "MOEDA": identity}
 
 
 @type_checker
@@ -99,7 +100,7 @@ def _typed(df_text: pd.DataFrame) -> pd.DataFrame:
     """Type ``DATA`` as ``date``, ``MOEDA`` as text and every other column as ``Decimal``."""
     return pd.DataFrame(
         {
-            str_name: _DICT_PARSERS.get(str_name, _to_decimal)(_clean_text(df_text[str_name]))
+            str_name: _DICT_PARSERS.get(str_name, to_decimal)(clean_text(df_text[str_name]))
             for str_name in df_text.columns
         }
     )

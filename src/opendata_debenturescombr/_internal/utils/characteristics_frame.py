@@ -15,7 +15,13 @@ import re
 
 import pandas as pd
 
-from opendata_debenturescombr._internal.utils.snd_export import upper_snake
+from opendata_debenturescombr._internal.utils.snd_export import (
+    clean_text,
+    identity,
+    to_date,
+    to_decimal,
+    upper_snake,
+)
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -23,7 +29,6 @@ _DICT_REPEATED_LABELS = {
     "Unidade Monetaria": "UNIDADE_MONETARIA_VALOR_NOMINAL_NA_EMISSAO",
     "Unidade Monetaria.1": "UNIDADE_MONETARIA_VALOR_NOMINAL_ATUAL",
 }
-_SET_MISSING = frozenset({"", "-"})
 TUPLE_DATE_COLS = (
     "DATA_DE_REGISTRO_CVM_DA_EMISSAO",
     "DATA_DE_REGISTRO_CVM_DO_PROGRAMA",
@@ -66,7 +71,6 @@ TUPLE_DECIMAL_COLS = (
     "PARTICIPACAO_TAXA",
 )
 TUPLE_DOT_DECIMAL_COLS = ("PERCENTUAL_MULTIPLICADOR_RENTABILIDADE", "AMORTIZACAO_TAXA")
-_RE_COMMA_DECIMAL = re.compile(r"-?([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d+)?")
 _RE_DOT_DECIMAL = re.compile(r"-?\d+(\.\d+)?")
 
 
@@ -88,19 +92,6 @@ def column_name(str_label: str) -> str:
 
 
 @type_checker
-def _clean_text(ser_raw: pd.Series) -> pd.Series:
-    """Strip every cell and turn blanks and the ``-`` placeholder into missing values."""
-    ser_stripped = ser_raw.astype("string").str.strip()
-    return ser_stripped.mask(ser_stripped.isin(_SET_MISSING) | ser_stripped.isna(), pd.NA)
-
-
-@type_checker
-def _to_date(ser_text: pd.Series) -> pd.Series:
-    """Parse ``dd/mm/yyyy`` text to ``date`` (missing stays missing; any other text raises)."""
-    return pd.to_datetime(ser_text, format="%d/%m/%Y", errors="raise").dt.date
-
-
-@type_checker
 def _to_integer(ser_text: pd.Series) -> pd.Series:
     """Parse zero-padded digits to nullable ``Int64`` (any other text raises).
 
@@ -108,18 +99,6 @@ def _to_integer(ser_text: pd.Series) -> pd.Series:
     """
     ser_unpadded = ser_text.str.replace(r"^0+(?=-)", "", regex=True)
     return pd.to_numeric(ser_unpadded, errors="raise").astype("Int64")
-
-
-@type_checker
-def _decimal_or_raise(str_value: str) -> Decimal:
-    """Parse one decimal-comma cell (``3,5``, ``1.234,56``); any other shape raises.
-
-    The shape is checked before the grouping dots are dropped, so ``3.5`` or ``0.035`` is
-    refused instead of becoming ``35``.
-    """
-    if not _RE_COMMA_DECIMAL.fullmatch(str_value):
-        raise ValueError(f"malformed decimal-comma cell: {str_value!r}")
-    return Decimal(str_value.replace(".", "").replace(",", "."))
 
 
 @type_checker
@@ -131,21 +110,15 @@ def _dot_decimal_or_raise(str_value: str) -> Decimal:
 
 
 @type_checker
-def _to_decimal(ser_text: pd.Series) -> pd.Series:
-    """Parse decimal-comma text (``1.234,56``) to ``Decimal``; missing becomes ``None``."""
-    return ser_text.map(_decimal_or_raise, na_action="ignore").astype("object")
-
-
-@type_checker
 def _to_dot_decimal(ser_text: pd.Series) -> pd.Series:
     """Parse decimal-point text (``100.5``) to ``Decimal``; missing becomes ``None``."""
     return ser_text.map(_dot_decimal_or_raise, na_action="ignore").astype("object")
 
 
 _DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
-    **dict.fromkeys(TUPLE_DATE_COLS, _to_date),
+    **dict.fromkeys(TUPLE_DATE_COLS, to_date),
     **dict.fromkeys(TUPLE_INTEGER_COLS, _to_integer),
-    **dict.fromkeys(TUPLE_DECIMAL_COLS, _to_decimal),
+    **dict.fromkeys(TUPLE_DECIMAL_COLS, to_decimal),
     **dict.fromkeys(TUPLE_DOT_DECIMAL_COLS, _to_dot_decimal),
 }
 
@@ -172,8 +145,8 @@ def normalise_characteristics(df_raw: pd.DataFrame) -> pd.DataFrame:
     """
     df_named = df_raw.rename(columns=column_name)
     _check_unique_names(df_named.columns)
-    df_text = df_named.apply(_clean_text)
-    return df_text.apply(lambda ser_col: _DICT_PARSERS.get(str(ser_col.name), _identity)(ser_col))
+    df_text = df_named.apply(clean_text)
+    return df_text.apply(lambda ser_col: _DICT_PARSERS.get(str(ser_col.name), identity)(ser_col))
 
 
 @type_checker
@@ -182,12 +155,6 @@ def _check_unique_names(idx_columns: pd.Index) -> None:
     list_repeated = sorted({str(c) for c in idx_columns[idx_columns.duplicated()]})
     if list_repeated:
         raise ValueError(f"SND labels collide after normalisation: {list_repeated}")
-
-
-@type_checker
-def _identity(ser_text: pd.Series) -> pd.Series:
-    """Return a text column unchanged."""
-    return ser_text
 
 
 @type_checker
@@ -220,10 +187,10 @@ def normalise_typed(
     ValueError
         When a date or decimal cell holds text of another shape (the layout changed).
     """
-    df_text = df_raw.rename(columns=column_name).apply(_clean_text)
+    df_text = df_raw.rename(columns=column_name).apply(clean_text)
     dict_parsers = {
-        **dict.fromkeys(tuple_date_cols, _to_date),
-        **dict.fromkeys(tuple_decimal_cols, _to_decimal),
+        **dict.fromkeys(tuple_date_cols, to_date),
+        **dict.fromkeys(tuple_decimal_cols, to_decimal),
     }
     return df_text.assign(
         **{str_col: fn(df_text[str_col]) for str_col, fn in dict_parsers.items()}
