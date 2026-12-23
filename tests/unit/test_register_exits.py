@@ -443,6 +443,24 @@ def test_read_early_maturities_empty_export_keeps_typed_columns(tmp_path: Path) 
     assert df_empty["VOLUME_EMITIDO"].dtype == "object"
 
 
+def test_read_early_maturities_empty_export_keeps_the_date_column_typed(tmp_path: Path) -> None:
+    """A zero-row frame parses its date column too, so it is ``object`` like a populated one."""
+    assert (
+        _read_early_bytes(tmp_path, bytes_export=_early_header_only())["DATA_EMISSAO"].dtype
+        == "object"
+    )
+
+
+def test_read_early_maturities_empty_export_keeps_the_decimal_column_typed(
+    tmp_path: Path,
+) -> None:
+    """A zero-row frame parses its decimal columns too."""
+    assert (
+        _read_early_bytes(tmp_path, bytes_export=_early_header_only())["VOLUME_EMITIDO"].dtype
+        == "object"
+    )
+
+
 def test_read_early_maturities_unparsable_date_is_refused(tmp_path: Path) -> None:
     """A date cell of another shape raises."""
     bytes_bad = _early_export(str_rows="\r\nnot-a-date\tA\tB\t01/01/2000\tR$\t1,00\t0,00")
