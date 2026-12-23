@@ -365,6 +365,43 @@ completa, com os filtros.
 
 ---
 
+## Módulo: `stock_exports`
+
+Lê as exportações de estoque do SND em <https://www.debentures.com.br>.
+
+### `read_stock_by_period(*, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Estoque total de mercado por dia, na moeda da época. Uma linha por dia: `DATA` como `date`,
+`MOEDA` como texto, `MERCADO`, `TESOURARIA` e `TOTAL` como `Decimal`, seguidas das colunas de
+proveniência. Os volumes estão em R$ mil (o estoque total de 21/12/2026, 1.550.236.595,00,
+equivale a cerca de R$ 1,55 trilhão). `dt_start` e `dt_end` filtram o dia do estoque; só há
+linhas em dias úteis. Uma faixa sem dia de estoque (fim de semana, data futura) levanta
+`RuntimeError`, porque a fonte redireciona para uma página de erro; `dt_end` anterior a
+`dt_start` levanta `ValueError`. Uma exportação cortada ou fora do contrato levanta
+`ValueError` e sai do cache.
+
+```python
+from datetime import date
+
+from opendata_debenturescombr import read_stock_by_period
+
+df_estoque = read_stock_by_period(dt_start=date(2026, 12, 1), dt_end=date(2026, 12, 21))
+```
+
+### `read_stock_by_asset(str_asset, *, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Estoque diário de um ativo (a fonte serve um ativo por chamada; o código vem de
+`CODIGO_DO_ATIVO` em `read_characteristics`). Colunas `ATIVO` e `SITUACAO` (do preâmbulo),
+`DATA` e, para `MERCADO`, `TESOURARIA` e `TOTAL`, `QUANTIDADE` e `VOLUME_R_MIL` como `Decimal`
+(`MERCADO_QUANTIDADE`, `MERCADO_VOLUME_R_MIL`, ...), seguidas das colunas de proveniência. Os
+volumes estão em R$ mil. A fonte lê o código sem diferenciar maiúsculas e responde em
+maiúsculas; um preâmbulo que nomeie outro ativo levanta `ValueError` e a exportação sai do
+cache, assim como uma exportação cortada ou fora do contrato. Para um ativo desconhecido, ou uma
+faixa sem dia de estoque do ativo, a fonte responde com corpo vazio e a leitura levanta
+`OSError`.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:

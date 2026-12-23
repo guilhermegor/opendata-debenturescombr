@@ -59,6 +59,11 @@ from opendata_debenturescombr._internal.config.contracts.secondary_market import
     CONTRACT_SECONDARY_MARKET,
     STR_FIRST_LABEL_SECONDARY_MARKET,
 )
+from opendata_debenturescombr._internal.config.contracts.stock_exports import (
+    CONTRACT_STOCK_BY_ASSET,
+    CONTRACT_STOCK_BY_PERIOD,
+    STR_FIRST_LABEL_STOCK,
+)
 from opendata_debenturescombr._internal.config.contracts.stock_to_mature import (
     CONTRACT_STOCK_TO_MATURE,
     STR_FIRST_LABEL_STOCK_TO_MATURE,
@@ -85,6 +90,8 @@ __all__ = [
     "CONTRACT_PLACEMENT_DESTINATION",
     "CONTRACT_PRIMARY_OFFERS",
     "CONTRACT_SECONDARY_MARKET",
+    "CONTRACT_STOCK_BY_ASSET",
+    "CONTRACT_STOCK_BY_PERIOD",
     "CONTRACT_STOCK_TO_MATURE",
     "ContractError",
     "EXAMPLE_SOURCE",
@@ -100,5 +107,6 @@ __all__ = [
     "STR_FIRST_LABEL_PRIMARY_OFFERS",
     "STR_FIRST_LABEL_PROGRAMS",
     "STR_FIRST_LABEL_SECONDARY_MARKET",
+    "STR_FIRST_LABEL_STOCK",
     "STR_FIRST_LABEL_STOCK_TO_MATURE",
 ]
