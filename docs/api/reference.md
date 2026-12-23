@@ -513,6 +513,9 @@ Limite conhecido: a página aceita um filtro `evento` (`AGD`/`AGE`/`RCA`), mas n
 que funcione foi encontrada (com ativo vazio não retorna linhas, e sem intervalo de datas a
 página recusa a consulta). O filtro não é exposto; filtre `DELIBERACAO` no resultado.
 
+Uma página HTML com o corpo em branco (`read_defaults` e `read_renegotiations`) levanta `ValueError` e não
+fica no cache; ela não é a resposta "Não existe resposta", que é o único resultado vazio.
+
 ### `read_daily_journal(str_asset_code, *, fn_download=download_file) -> pd.DataFrame`
 
 Lê o diário (`Diário`) de um ativo: uma linha por entrada `Data` / `Texto`, com `ATIVO`, `SERIE`,
@@ -522,7 +525,8 @@ Lê o diário (`Diário`) de um ativo: uma linha por entrada `Data` / `Texto`, c
 Limites conhecidos: uma exportação com um segundo bloco `Ativo` levanta `ValueError` (as entradas
 seriam rotuladas com o primeiro ativo), e uma linha do texto livre que comece com `Data` ou
 `Ativo` seguido de dois-pontos e tabulação é indistinguível de um cabeçalho, então a exportação pode levantar,
-e um par `Data`/`Texto` completo entre aspas dentro do texto livre pode ser dividido em uma entrada a mais.
+e um par `Data`/`Texto` completo entre aspas dentro do texto livre pode ser dividido em uma entrada a mais, sem
+nenhum erro.
 Um texto com aspas internas (`"A" e "B"`) mantém as aspas externas, pois não há como separá-las do
 conteúdo.
 

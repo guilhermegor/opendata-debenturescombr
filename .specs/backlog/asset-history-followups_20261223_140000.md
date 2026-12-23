@@ -6,4 +6,4 @@ Ledger for the follow-ups held back from the PR #58 review.
 - [x] Test for dates after `dt_end`, with cache eviction
 - [x] Journal-limit docs say "may raise" and mention the split of a quoted `Data`/`Texto` pair (docstring and `docs/api/reference.md`)
 - [x] `_require_range` compares both bounds as calendar days, so `date` and `datetime` can be mixed
-- [x] Sibling: the same mixed-bound `TypeError` exists in the stock-export reader (PR #69); left to that PR
+- [ ] Sibling: the same mixed-bound `TypeError` exists in the stock-export reader (PR #69); not this branch's surface, to be fixed there

@@ -394,8 +394,12 @@ def read_daily_journal(
         When ``str_asset_code`` is empty or not alphanumeric, the export layout differs from
         the pinned contract, or the export holds a second asset block. A free-text line that
         starts with ``Data`` or ``Ativo`` followed by a colon and a tab is indistinguishable from
-        a header, so such an export may raise, and a complete quoted ``Data``/``Texto`` pair
-        inside the free text may be split into an extra entry.
+        a header, so such an export may raise.
+
+    Notes
+    -----
+    A complete quoted ``Data``/``Texto`` pair inside the free text may be split into an extra
+    entry. No error is raised for it: the extra row is returned as if it were real.
     """
     _check_asset_code(str_asset_code, bool_allow_empty=False)
     str_query = urlencode({"op_exc": "", "emissor": "", "ativo": str_asset_code})

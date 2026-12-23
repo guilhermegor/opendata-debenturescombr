@@ -615,6 +615,18 @@ def test_read_accepts_datetime_bounds(tmp_path: Path) -> None:
     assert df_read["DATA_DE_REPACTUACAO"].iloc[0] == date(2000, 2, 1)
 
 
+def test_read_keeps_the_first_day_for_a_datetime_start_with_a_date_end(tmp_path: Path) -> None:
+    """A ``datetime`` start late on the first returned day still keeps that day's rows."""
+    df_read = read_renegotiations(
+        dt_start=datetime(2000, 2, 1, 18, 0),
+        dt_end=date(2000, 12, 31),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_copy_fixture, str_name="repactuacoes_r.html"),
+    )
+    assert df_read["DATA_DE_REPACTUACAO"].min() == date(2000, 2, 1)
+
+
 def _raise_assertion(*, str_html: str) -> None:
     """Stand in for ``HTMLParser.feed`` failing on a ``<![`` section."""
     raise AssertionError(str_html[:1])
@@ -727,7 +739,7 @@ def test_read_refuses_a_blank_html_body_and_leaves_no_cached_page(
     *, fn_read: Callable[..., pd.DataFrame], bytes_blank: bytes, tmp_path: Path
 ) -> None:
     """A blank page is neither the notice nor a table, so it is not an empty frame."""
-    with pytest.raises(ValueError, match="labels changed"):
+    with pytest.raises(ValueError, match="page body is blank"):
         _serve_page(fn_read, bytes_page=bytes_blank, tmp_path=tmp_path)
     assert not list(tmp_path.rglob("snd-*"))
 

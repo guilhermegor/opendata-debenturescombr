@@ -199,8 +199,10 @@ def _parse_table(bytes_page: bytes, *, cls_contract: FileContract) -> list[list[
     """Return the body rows of a result page; none only for the no-result notice.
 
     A blank body is not an answer the source gives (a truncated response looks the same), so it
-    raises like any page without the pinned header.
+    raises a ``ValueError`` of its own.
     """
+    if not bytes_page.strip():
+        raise ValueError(f"{cls_contract.str_name} page body is blank")
     return _parse_markup(bytes_page, cls_contract=cls_contract)
 
 
