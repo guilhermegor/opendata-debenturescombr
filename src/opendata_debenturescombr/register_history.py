@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
+from functools import partial
 import hashlib
 from pathlib import Path
 import re
@@ -140,7 +141,7 @@ def _parse_page(
     *,
     str_url: str,
     str_asset_code: str,
-    fn_parse: Callable[..., pd.DataFrame],
+    fn_parse: Callable[[bytes], pd.DataFrame],
     cls_contract: FileContract,
 ) -> pd.DataFrame:
     """Parse a cached page, check its asset and stamp provenance.
@@ -149,7 +150,7 @@ def _parse_page(
     """
     bytes_page = path_page.read_bytes()
     try:
-        df_frame = fn_parse(bytes_page, cls_contract=cls_contract)
+        df_frame = fn_parse(bytes_page)
         _require_asset(
             df_frame, str_column="INFERIDO_CODIGO_DO_ATIVO", str_asset_code=str_asset_code
         )
@@ -252,7 +253,7 @@ def read_defaults(
         path_page,
         str_url=str_url,
         str_asset_code=str_asset_code,
-        fn_parse=parse_defaults,
+        fn_parse=partial(parse_defaults, cls_contract=CONTRACT_DEFAULTS),
         cls_contract=CONTRACT_DEFAULTS,
     )
 
@@ -327,7 +328,7 @@ def read_renegotiations(
         path_page,
         str_url=str_url,
         str_asset_code=str_asset_code,
-        fn_parse=parse_renegotiations,
+        fn_parse=partial(parse_renegotiations, cls_contract=CONTRACT_RENEGOTIATIONS),
         cls_contract=CONTRACT_RENEGOTIATIONS,
     )
 
