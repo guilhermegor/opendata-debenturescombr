@@ -30,7 +30,7 @@ from opendata_debenturescombr._internal.utils.typing import type_checker
 
 _LOGGER = logging.getLogger(__name__)
 _STR_SEP = "\t"
-_STR_GROUPED_INTEGER = r"\d{1,3}(\.\d{3})*"
+_STR_GROUPED_INTEGER = r"\d+|\d{1,3}(\.\d{3})+"
 _INT_HEADER_ROWS = 2
 TUPLE_COMMISSION_DATE_COLS = ("DATA_DE_REGISTRO_CVM",)
 TUPLE_COMMISSION_DECIMAL_COLS = (
@@ -103,10 +103,11 @@ def merge_destination_header(bytes_body: bytes) -> bytes:
 def _to_integer(ser_text: pd.Series) -> pd.Series:
     """Parse counts written with ``.`` as thousands separator to ``Int64`` (else raises).
 
-    Every separator must introduce a group of exactly three digits, so ``12.5`` is refused
+    Ungrouped digits (``1608``) pass; every separator must introduce a group of exactly three
+    digits, so ``12.5`` is refused
     rather than read as 125.
     """
-    if not ser_text.str.fullmatch(_STR_GROUPED_INTEGER).fillna(True).all():
+    if not ser_text.str.fullmatch(_STR_GROUPED_INTEGER, na=True).all():
         raise ValueError("SND primary placement count is not grouped in thousands")
     return pd.to_numeric(ser_text.str.replace(".", "", regex=False), errors="raise").astype(
         "Int64"

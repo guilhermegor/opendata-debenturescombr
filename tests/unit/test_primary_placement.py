@@ -439,6 +439,16 @@ def test_destination_refuses_a_count_with_bad_thousands_grouping(tmp_path: Path)
     bytes_bad = PATH_DESTINATION.read_bytes().replace(b"\t300.000\t", b"\t30.0\t", 1)
     with pytest.raises(ValueError, match="grouped in thousands"):
         _read_bytes("destination", bytes_export=bytes_bad, path_cache_dir=tmp_path, list_urls=[])
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_destination_accepts_an_ungrouped_count(tmp_path: Path) -> None:
+    """``300.000`` written ``300000`` still reads as 300000 (no separator, nothing to group)."""
+    bytes_ok = PATH_DESTINATION.read_bytes().replace(b"\t300.000\t", b"\t300000\t", 1)
+    df_read = _read_bytes(
+        "destination", bytes_export=bytes_ok, path_cache_dir=tmp_path, list_urls=[]
+    )
+    assert df_read["QUANTIDADE_EMITIDA"].iloc[1] == 300000
 
 
 def test_programs_refuse_data_under_an_unnamed_column(tmp_path: Path) -> None:
@@ -447,6 +457,7 @@ def test_programs_refuse_data_under_an_unnamed_column(tmp_path: Path) -> None:
     bytes_bad = bytes_bad.replace(b"1300000000\r\n", b"1300000000\tstray\r\n", 1)
     with pytest.raises(ValueError, match="unnamed column"):
         _read_bytes("programs", bytes_export=bytes_bad, path_cache_dir=tmp_path, list_urls=[])
+    assert not list(tmp_path.glob("*.txt"))
 
 
 def test_programs_log_the_padding_rows_they_drop(
@@ -455,8 +466,13 @@ def test_programs_log_the_padding_rows_they_drop(
     """A row with only its first cell filled is dropped, and the count is logged."""
     bytes_padded = PATH_PROGRAMS.read_bytes() + b"PADDING\r\n"
     with caplog.at_level("WARNING"):
-        _read_bytes("programs", bytes_export=bytes_padded, path_cache_dir=tmp_path, list_urls=[])
-    assert "dropped 1 padding row(s)" in caplog.text
+        df_read = _read_bytes(
+            "programs", bytes_export=bytes_padded, path_cache_dir=tmp_path, list_urls=[]
+        )
+    assert (
+        "dropped 1 padding row(s)" in caplog.text,
+        "PADDING" in set(df_read["PROGRAMA_DISTRIBUICAO"]),
+    ) == (True, False)
 
 
 def test_programs_header_only_export_logs_a_zero_row_warning(

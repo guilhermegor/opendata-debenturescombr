@@ -185,7 +185,8 @@ def read_placement_commission(
     ------
     ValueError
         When the export has no header row, ends mid-line (cut off) or a typed column holds text
-        of another shape; a refused export is deleted from the daily cache so a retry downloads
+        of another shape, or holds data under an unnamed column; a refused export is deleted from
+        the daily cache so a retry downloads
         it again. A header-only export returns an empty typed frame and logs a warning; it is
         cached like any other, so pass ``bool_use_cache=False`` to download again.
     """
@@ -241,7 +242,8 @@ def read_placement_destination(
     ------
     ValueError
         When the export has no header row, ends mid-line (cut off) or a typed column holds text
-        of another shape; a refused export is deleted from the daily cache so a retry downloads
+        of another shape, or holds data under an unnamed column; a refused export is deleted from
+        the daily cache so a retry downloads
         it again. A header-only export returns an empty typed frame and logs a warning; it is
         cached like any other, so pass ``bool_use_cache=False`` to download again.
     """
