@@ -1,0 +1,15 @@
+Vencimentos Programados - Gerado em 21/12/2026 07:18:34
+
+ Resultado da Pesquisa
+
+Data da Declarações	 Ativo	Emissor	Data Emissão	Unidade Monetária	Volume Emitido	Estoque em R$ 
+11/02/2000	EASY11    	EASYPAR S/A	15/06/1998	R$	70.000.000,00	0,00
+14/06/2000	LORZ12    	COMPANHIA LORENZ                                  	01/08/1998	R$	16.041.000,00	0,00
+19/12/2000	HILL11    	ECO HILLS S.A	01/11/1997	R$	7.700.000,00	0,00
+29/03/2001	WISA11    	WIEST S/A                                         	01/03/1996	R$	3.000.000,00	0,00
+26/04/2001	CLPA92    	CEL PARTICIPACOES S/A - CELPAR                    	01/11/1997	R$	719.200,00	0,00
+26/04/2001	CLPA91    	CEL PARTICIPACOES S/A - CELPAR                    	01/11/1997	R$	783.000,00	0,00
+26/04/2001	CLPA82    	CEL PARTICIPACOES S/A - CELPAR                    	01/11/1997	R$	726.020,00	0,00
+26/04/2001	CLPA81    	CEL PARTICIPACOES S/A - CELPAR                    	01/11/1997	R$	790.430,00	0,00
+26/04/2001	CLPA72    	CEL PARTICIPACOES S/A - CELPAR                    	01/11/1997	R$	732.910,00	0,00
+Total	0,00

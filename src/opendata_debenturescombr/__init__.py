@@ -26,6 +26,12 @@ from .primary_placement import (
     read_placement_commission,
     read_placement_destination,
 )
+from .register_exits import (
+    URL_EARLY_MATURITIES,
+    URL_EXCLUDED_REGISTRATIONS,
+    read_early_maturities,
+    read_excluded_registrations,
+)
 from .secondary_market import URL_SECONDARY_MARKET, read_secondary_market
 from .stock_exports import read_stock_by_asset, read_stock_by_period
 from .stock_to_mature import URL_STOCK_TO_MATURE, read_stock_to_mature
@@ -45,8 +51,10 @@ __all__ = [
     "read_characteristics",
     "read_coordenadores",
     "read_distribution_programs",
+    "read_early_maturities",
     "read_event_unit_prices",
     "read_events_agenda",
+    "read_excluded_registrations",
     "read_historical_prices",
     "read_instituicoes_depositarias",
     "read_placement_commission",
@@ -63,8 +71,10 @@ __all__ = [
     "URL_CHARACTERISTICS_PRIVATE",
     "URL_COORDENADORES",
     "URL_DISTRIBUTION_PROGRAMS",
+    "URL_EARLY_MATURITIES",
     "URL_EVENT_UNIT_PRICES",
     "URL_EVENTS_AGENDA",
+    "URL_EXCLUDED_REGISTRATIONS",
     "URL_HISTORICAL_PRICES",
     "URL_INSTITUICOES_DEPOSITARIAS",
     "URL_PLACEMENT_COMMISSION",
