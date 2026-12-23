@@ -512,3 +512,11 @@ def test_title_only_export_raises_no_participant_row(tmp_path: Path) -> None:
             path_cache_dir=tmp_path,
             fn_download=partial(_write_bytes, bytes_body=bytes_body),
         )
+
+
+def test_parse_contact_error_never_echoes_the_cells() -> None:
+    """A malformed contact line must not put a name or phone number in the exception."""
+    with pytest.raises(ValueError, match="contact label") as cls_info:
+        _parse(f"Título\r\nA\r\nContato Maria Silva\tTelefone 11 99999-0000\r\n{STR_HEADER}")
+    str_message = str(cls_info.value)
+    assert ("Maria" in str_message, "99999" in str_message) == (False, False)

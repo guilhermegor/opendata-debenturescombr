@@ -120,7 +120,8 @@ def _check_contact_labels(list_parts: list[tuple[str, str, str]]) -> None:
     if tuple_found != tuple((str_col, ":") for str_col in TUPLE_CONTACT_COLUMNS):
         raise ValueError(
             f"unknown contact label(s), duplicate or unlabelled contact line in the participant "
-            f"export: {tuple_found}"
+            f"export (expected Contato then Telefone, each with a colon; "
+            f"got {len(list_parts)} cell(s))"
         )
 
 
@@ -245,7 +246,7 @@ def _check_title(str_text: str, *, str_title: str) -> None:
     str_first = next((str_line for str_line in str_text.split("\n") if _clean(str_line)), "")
     str_head = upper_snake(str_first)[: len(upper_snake(str_title))]
     if (_kind(str_first), str_head) != ("name", upper_snake(str_title)):
-        raise ValueError(f"participant export: unexpected title line {str_first[:80]!r}")
+        raise ValueError(f"participant export: unexpected title line of kind {_kind(str_first)!r}")
 
 
 @type_checker
