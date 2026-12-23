@@ -18,6 +18,7 @@ import pandas as pd
 from opendata_debenturescombr._internal.utils.snd_export import (
     STR_SND_ENCODING,
     clean_text,
+    identity,
     to_date,
     to_decimal,
     upper_snake,
@@ -84,12 +85,6 @@ def _text_frame(
         ],
         columns=list(tuple_names),
     )
-
-
-@type_checker
-def identity(ser_text: pd.Series) -> pd.Series:
-    """Return a text column unchanged."""
-    return ser_text
 
 
 _DICT_PARSERS = {"DATA": to_date, "MOEDA": identity}

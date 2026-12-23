@@ -119,5 +119,5 @@ def test_to_decimal_keeps_missing() -> None:
 @pytest.mark.parametrize("str_cell", ["3.5", "0.035", "3,5%", "1.23,4"])
 def test_to_decimal_rejects_malformed_cells(str_cell: str) -> None:
     """A cell that is not a decimal-comma number raises."""
-    with pytest.raises(ValueError):  # noqa: PT011
+    with pytest.raises(ValueError, match="malformed decimal-comma"):
         to_decimal(_ser(str_cell))

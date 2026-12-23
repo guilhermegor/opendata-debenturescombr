@@ -14,13 +14,18 @@ import re
 
 import pandas as pd
 
-from opendata_debenturescombr._internal.utils.snd_export import to_decimal, upper_snake
+from opendata_debenturescombr._internal.utils.snd_export import (
+    clean_text,
+    identity,
+    to_date,
+    to_decimal,
+    upper_snake,
+)
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
 _RE_STOCK_DATE = re.compile(rb"Estoque em \d{2}/\d{2}/\d{4}")
 _RE_TOTAL_LINE = re.compile(rb"\n\t{7}Total\t[0-9.,]+\s*\Z")
-_SET_MISSING = frozenset({"", "-"})
 TUPLE_DATE_COLS = ("DATA_DO_EVENTO", "DATA_DO_VENCIMENTO", "DATA_DA_REPACTUACAO", "DATA_EMISSAO")
 TUPLE_DECIMAL_COLS = ("VOLUME_EMITIDO", "ESTOQUE_EM")
 
@@ -62,25 +67,6 @@ def require_total_line(bytes_body: bytes) -> None:
     """
     if not _RE_TOTAL_LINE.search(bytes_body):
         raise ValueError("SND stock to mature export ends before its Total line: cut off")
-
-
-@type_checker
-def clean_text(ser_raw: pd.Series) -> pd.Series:
-    """Strip every cell and turn blanks and the ``-`` placeholder into missing values."""
-    ser_stripped = ser_raw.astype("string").str.strip()
-    return ser_stripped.mask(ser_stripped.isin(_SET_MISSING) | ser_stripped.isna(), pd.NA)
-
-
-@type_checker
-def to_date(ser_text: pd.Series) -> pd.Series:
-    """Parse ``dd/mm/yyyy`` text to ``date`` (missing stays missing; other text raises)."""
-    return pd.to_datetime(ser_text, format="%d/%m/%Y", errors="raise").dt.date
-
-
-@type_checker
-def identity(ser_text: pd.Series) -> pd.Series:
-    """Return a text column unchanged."""
-    return ser_text
 
 
 _DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
