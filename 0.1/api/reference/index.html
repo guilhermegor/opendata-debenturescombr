@@ -1017,6 +1017,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#modulo-average_term" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Módulo: average_term
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Módulo: average_term">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#read_average_term-bool_excludednone-dt_issue_startnone-dt_issue_endnone-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_average_term(*, bool_excluded=None, dt_issue_start=None, dt_issue_end=None, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#url_average_term" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        URL_AVERAGE_TERM
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adicionando-novos-modulos" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1658,6 +1697,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#modulo-average_term" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Módulo: average_term
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Módulo: average_term">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#read_average_term-bool_excludednone-dt_issue_startnone-dt_issue_endnone-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_average_term(*, bool_excluded=None, dt_issue_start=None, dt_issue_end=None, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#url_average_term" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        URL_AVERAGE_TERM
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adicionando-novos-modulos" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1953,9 +2031,33 @@ como <code>Decimal</code>, em valor inteiro (<code>1300000000</code>, sem separa
 <h3 id="url_placement_commission-url_placement_destination-url_distribution_programs"><code>URL_PLACEMENT_COMMISSION</code>, <code>URL_PLACEMENT_DESTINATION</code>, <code>URL_DISTRIBUTION_PROGRAMS</code><a class="headerlink" href="#url_placement_commission-url_placement_destination-url_distribution_programs" title="Permanent link">&para;</a></h3>
 <p>As URLs das exportações lidas pelos três leitores, gravadas na coluna <code>url</code> de cada linha.</p>
 <hr />
+<h2 id="modulo-average_term">Módulo: <code>average_term</code><a class="headerlink" href="#modulo-average_term" title="Permanent link">&para;</a></h2>
+<p>Lê o prazo médio das debêntures do SND (exportação "Prazo Médio" de
+<a href="https://www.debentures.com.br">https://www.debentures.com.br</a>).</p>
+<h3 id="read_average_term-bool_excludednone-dt_issue_startnone-dt_issue_endnone-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe"><code>read_average_term(*, bool_excluded=None, dt_issue_start=None, dt_issue_end=None, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame</code><a class="headerlink" href="#read_average_term-bool_excludednone-dt_issue_startnone-dt_issue_endnone-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" title="Permanent link">&para;</a></h3>
+<p>Baixa a exportação do dia (com cache diário por conjunto de filtros), descarta o preâmbulo de
+texto livre, valida as 15 colunas da fonte e devolve uma linha por ativo. <code>bool_excluded=True</code>
+lê só os ativos excluídos, <code>False</code> só os registrados e <code>None</code> não filtra; as datas filtram a
+<strong>data de emissão</strong> (a opção <code>r</code> da fonte, registro na CVM, não é exposta). Sem filtro a
+exportação traz o cadastro inteiro (cerca de 10 mil ativos, registrados e excluídos). As colunas
+seguem os rótulos da fonte em UPPER_SNAKE (<code>EMISSOR</code>, <code>ATIVO</code>, <code>DATA_DE_VENCIMENTO</code>,
+<code>PRAZO_EM_ANOS_DE_VENCIMENTO</code>, ...): datas como <code>date</code>, prazos em anos como <code>Decimal</code>; <code>-</code> e
+<code>Indeterminada</code> (debênture perpétua, sem vencimento) viram nulo, e qualquer outro texto fora do
+formato de data levanta <code>ValueError</code>. Seguem as colunas de proveniência <code>url</code> e <code>updated_at</code>. Uma
+exportação cortada ou rejeitada é removida do cache. As duas médias do preâmbulo não são
+devolvidas: a média simples dos prazos das linhas (29,5 anos em 2026-12-22) não reproduz o 6,8 da
+fonte.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">opendata_debenturescombr</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_average_term</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="n">df_prazos</span> <span class="o">=</span> <span class="n">read_average_term</span><span class="p">(</span><span class="n">bool_excluded</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</span></code></pre></div>
+<h3 id="url_average_term"><code>URL_AVERAGE_TERM</code><a class="headerlink" href="#url_average_term" title="Permanent link">&para;</a></h3>
+<p>A URL base da exportação lida por <code>read_average_term</code>; a coluna <code>url</code> de cada linha traz a URL
+completa, com os filtros.</p>
+<hr />
 <h2 id="adicionando-novos-modulos">Adicionando novos módulos<a class="headerlink" href="#adicionando-novos-modulos" title="Permanent link">&para;</a></h2>
 <p>Coloque os novos módulos em <code>src/&lt;package_name&gt;/</code>. Exporte os símbolos públicos em <code>src/&lt;package_name&gt;/__init__.py</code> para que quem usa a biblioteca possa fazer:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="o">&lt;</span><span class="n">package_name</span><span class="o">&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">my_function</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="o">&lt;</span><span class="n">package_name</span><span class="o">&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">my_function</span>
 </span></code></pre></div>
 <p>Siga a convenção de uma classe por arquivo: funções utilitárias sem estado compartilhado ficam no nível do módulo, e não dentro de uma classe.</p>
 <hr />
