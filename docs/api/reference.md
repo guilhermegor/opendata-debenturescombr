@@ -536,6 +536,45 @@ As URLs base lidas por cada função; a coluna `url` traz a consulta completa.
 
 ---
 
+## Módulo: `stock_by`
+
+Lê os seis cortes "Estoque por" do SND (Classe, Forma, Garantia, Indexadores, Instrução
+Normativa e Tipo) de <https://www.debentures.com.br>.
+
+### `read_stock_by(str_kind, *, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Consulta `estoquepor_r.asp` sem seleção (`opcao=100`, em R$) para o intervalo e devolve uma linha
+por dia de estoque e categoria. `str_kind` é o nome do corte na fonte: `Classe`, `Forma`,
+`Garantia`, `Indexadores`, `InstrucaoNormativa` ou `Tipo`. As colunas seguem os rótulos da fonte em
+UPPER_SNAKE: `DATA_DO_ESTOQUE` como `date`, `MOEDA`, a coluna do corte (`CLASSE`, `FORMA`,
+`GARANTIA_ESPECIE`, `TIPO_DE_REMUNERACAO`, `INSTRUCAO_NORMATIVA` ou `TIPO_DE_CORRECAO`), `MERCADO`,
+`TESOURARIA` e `TOTAL` como `Decimal`, seguidas das colunas de proveniência. As linhas
+`Total do dia` não entram; dias sem estoque não aparecem e um intervalo sem resposta devolve um
+quadro vazio. Os valores são em R$ (`moeda=1`; `moeda=2` daria US$) e cada coluna de valor vem em
+reais inteiros com centavos, por exemplo `1.528.174.992.668,07` de mercado em 15/12/2026. Os
+parâmetros `opcao` e `op_exc` filtram a **categoria** do corte (medido em 23/12/2026 no corte
+`Forma`: `opcao=1` devolve só `Escritural`, `op_exc=True` com `opcao=100` não devolve nada); o
+leitor fixa `opcao=100` e `op_exc=False`, isto é, todas as categorias. Um intervalo de um mês
+responde; três meses dão erro 500 e `dt_fim` anterior a `dt_ini` é recusado antes do download. Cada
+dia deve fechar: as categorias somam o `Total do dia`, uma linha com número de células diferente de
+quatro ou um bloco `Data do Estoque` não lido dá `ValueError` e a página sai do cache. A exportação
+`estoquepor_re.asp` existe (arquivo separado por tabulação), mas um intervalo vazio
+responde 302, que o baixador recusa; por isso o leitor usa a tabela HTML.
+
+```python
+from datetime import date
+
+from opendata_debenturescombr import read_stock_by
+
+df_estoque = read_stock_by("Garantia", dt_start=date(2026, 12, 15), dt_end=date(2026, 12, 16))
+```
+
+### `URL_STOCK_BY`
+
+A URL de `estoquepor_r.asp`; a coluna `url` de cada linha traz a consulta completa.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:
