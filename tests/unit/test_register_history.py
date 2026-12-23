@@ -615,6 +615,18 @@ def test_read_accepts_datetime_bounds(tmp_path: Path) -> None:
     assert df_read["DATA_DE_REPACTUACAO"].iloc[0] == date(2000, 2, 1)
 
 
+def test_read_keeps_the_first_day_for_a_datetime_start_with_a_date_end(tmp_path: Path) -> None:
+    """A ``datetime`` start late on the first returned day still keeps that day's rows."""
+    df_read = read_renegotiations(
+        dt_start=datetime(2000, 2, 1, 18, 0),
+        dt_end=date(2000, 12, 31),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_copy_fixture, str_name="repactuacoes_r.html"),
+    )
+    assert df_read["DATA_DE_REPACTUACAO"].min() == date(2000, 2, 1)
+
+
 def _raise_assertion(*, str_html: str) -> None:
     """Stand in for ``HTMLParser.feed`` failing on a ``<![`` section."""
     raise AssertionError(str_html[:1])
@@ -700,3 +712,64 @@ def test_read_daily_journal_data_tab_line_inside_the_text_fails_loudly() -> None
     )
     with pytest.raises(ValueError, match="do not match"):
         read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
+
+
+@pytest.mark.parametrize(
+    ("fn_read", "str_name"),
+    [(read_defaults, "inadimplencias_r.html"), (read_renegotiations, "repactuacoes_r.html")],
+)
+def test_read_refuses_and_evicts_dates_after_the_upper_bound(
+    *, fn_read: Callable[..., pd.DataFrame], str_name: str, tmp_path: Path
+) -> None:
+    """A page whose dates fall after ``dt_end`` raises and leaves no cached page."""
+    with pytest.raises(ValueError, match="dates outside"):
+        fn_read(
+            dt_start=DT_START,
+            dt_end=date(2000, 1, 2),
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_copy_fixture, str_name=str_name),
+        )
+    assert not list(tmp_path.rglob("snd-*"))
+
+
+@pytest.mark.parametrize("fn_read", [read_defaults, read_renegotiations])
+@pytest.mark.parametrize("bytes_blank", [b" ", b"\n\r\n "])
+def test_read_refuses_a_blank_html_body_and_leaves_no_cached_page(
+    *, fn_read: Callable[..., pd.DataFrame], bytes_blank: bytes, tmp_path: Path
+) -> None:
+    """A blank page is neither the notice nor a table, so it is not an empty frame."""
+    with pytest.raises(ValueError, match="page body is blank"):
+        _serve_page(fn_read, bytes_page=bytes_blank, tmp_path=tmp_path)
+    assert not list(tmp_path.rglob("snd-*"))
+
+
+@pytest.mark.parametrize(
+    ("fn_read", "str_name"),
+    [(read_defaults, "inadimplencias_r.html"), (read_renegotiations, "repactuacoes_r.html")],
+)
+def test_read_accepts_a_datetime_end_with_a_date_start(
+    *, fn_read: Callable[..., pd.DataFrame], str_name: str, tmp_path: Path
+) -> None:
+    """Mixed ``date``/``datetime`` bounds compare as days instead of raising ``TypeError``."""
+    df_read = fn_read(
+        dt_start=DT_START,
+        dt_end=datetime(2026, 12, 21, 15, 30),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_copy_fixture, str_name=str_name),
+    )
+    assert len(df_read) > 0
+
+
+@pytest.mark.parametrize("fn_read", [read_defaults, read_renegotiations])
+def test_read_rejects_a_reversed_mixed_range_before_any_download(
+    *, fn_read: Callable[..., pd.DataFrame]
+) -> None:
+    """A ``datetime`` start after a ``date`` end is the reversed-range error, not a TypeError."""
+    with pytest.raises(ValueError, match="precedes"):
+        fn_read(
+            dt_start=datetime(2026, 12, 22, 8, 0),
+            dt_end=DT_DAY,
+            fn_download=_forbidden_download,
+        )
