@@ -562,8 +562,8 @@ uma categoria e exatamente um `Total do dia`, e as categorias somam esse total (
 a coluna e as duas somas). Uma linha com número de células diferente de quatro, um bloco `Data do
 Estoque` não lido, dias sem o rodapé `TabelaResultado.Rodapé` (página cortada), um
 `DATA_DO_ESTOQUE` fora de `[dt_start, dt_end]` ou uma moeda diferente de R$ dão `ValueError` e a
-página sai do cache. Uma resposta vazia não fica no cache enquanto `dt_end` alcança `dt_reference`,
-pois o dia pode ainda não estar publicado. A exportação
+página sai do cache. Uma resposta sem o dia `dt_end` não fica no cache enquanto `dt_end` alcança `dt_reference`,
+pois o dia pode ainda não estar publicado. `datetime` e `pd.Timestamp` viram `date`. A exportação
 `estoquepor_re.asp` existe (arquivo separado por tabulação), mas um intervalo vazio
 responde 302, que o baixador recusa; por isso o leitor usa a tabela HTML.
 

@@ -93,15 +93,22 @@ def _parse_or_evict(
 
 
 @type_checker
-def _evict_unsettled_empty(
-    path_page: Path, *, df_stock: pd.DataFrame, bool_unsettled: bool
-) -> None:
-    """Delete an empty answer whose range reaches the reference day.
+def _as_date(dt_value: date) -> date:
+    """Return a plain ``date``, so a ``datetime`` or ``pd.Timestamp`` compares with parsed days."""
+    return date(dt_value.year, dt_value.month, dt_value.day)
 
-    A day not yet published answers ``Não existe resposta`` now and has stock later; caching
-    that answer under the reference day would hide the stock for the rest of the day.
+
+@type_checker
+def _evict_unsettled(
+    path_page: Path, *, df_stock: pd.DataFrame, dt_end: date, dt_day: date
+) -> None:
+    """Delete an answer without ``dt_end`` when the range reaches the reference day.
+
+    A day not yet published answers ``Não existe resposta`` (or a range without that day) now
+    and has stock later; caching that answer under the reference day would hide the stock for
+    the rest of the day. A weekend ``dt_end`` is downloaded again each time, which is cheap.
     """
-    if df_stock.empty and bool_unsettled:
+    if dt_end >= dt_day and dt_end not in set(df_stock["DATA_DO_ESTOQUE"]):
         path_page.unlink(missing_ok=True)
 
 
@@ -132,8 +139,9 @@ def read_stock_by(
         redirect (302) to ``msgerro=Arithmetic overflow error`` (measured 23/12/2026), so split
         longer spans into month-sized calls.
     dt_reference : datetime.date, optional
-        The day keying the daily cache; defaults to today. An empty answer is not kept in the
-        cache while ``dt_end`` reaches this day, since the day may not be published yet.
+        The day keying the daily cache; defaults to today. An answer without ``dt_end``
+        among its days is not kept in the cache while ``dt_end`` reaches this day, since the
+        day may not be published yet.
     path_cache_dir : pathlib.Path, optional
         Directory for the daily cache; defaults to ``$XDG_CACHE_HOME/opendata-debenturescombr``.
     bool_use_cache : bool, optional
@@ -162,6 +170,7 @@ def read_stock_by(
         cache first, so a retry downloads it again.
     """
     _require_kind(str_kind)
+    dt_start, dt_end = _as_date(dt_start), _as_date(dt_end)
     _require_range(dt_start=dt_start, dt_end=dt_end)
     dt_day = dt_reference or date.today()
     str_url = _build_url(str_kind, dt_start=dt_start, dt_end=dt_end)
@@ -180,7 +189,7 @@ def read_stock_by(
         dt_start=dt_start,
         dt_end=dt_end,
     )
-    _evict_unsettled_empty(path_page, df_stock=df_stock, bool_unsettled=dt_end >= dt_day)
+    _evict_unsettled(path_page, df_stock=df_stock, dt_end=dt_end, dt_day=dt_day)
     return stamp_provenance(
         df_stock,
         str_url=str_url,

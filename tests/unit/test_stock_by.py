@@ -448,3 +448,30 @@ def test_read_stock_by_does_not_cache_an_empty_answer_reaching_the_reference_day
 def test_read_stock_by_caches_an_empty_answer_of_a_settled_range(tmp_path: Path) -> None:
     """A range ending before the reference day will not change: its empty answer is kept."""
     assert _cached_empty_page(tmp_path, dt_end=DT_END).exists()
+
+
+def test_read_stock_by_does_not_cache_a_partly_published_range(tmp_path: Path) -> None:
+    """Days up to the 16th came, the 17th (the reference day) did not: asked again later."""
+    dt_day = date(2026, 12, 17)
+    read_stock_by(
+        "Forma",
+        dt_start=DT_START,
+        dt_end=dt_day,
+        dt_reference=dt_day,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_copy_fixture, str_name="estoquepor_r_Forma.html"),
+    )
+    assert not (tmp_path / "snd-stock-by-forma-20261215-20261217_20261217.html").exists()
+
+
+def test_read_stock_by_accepts_pandas_timestamps(tmp_path: Path) -> None:
+    """A ``pd.Timestamp`` is a ``date`` subclass that cannot be ordered against a ``date``."""
+    df_stock = read_stock_by(
+        "Forma",
+        dt_start=pd.Timestamp("2026-12-15"),
+        dt_end=pd.Timestamp("2026-12-16"),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_copy_fixture, str_name="estoquepor_r_Forma.html"),
+    )
+    assert sorted(df_stock["DATA_DO_ESTOQUE"].unique()) == [date(2026, 12, 15), date(2026, 12, 16)]
