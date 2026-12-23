@@ -27,11 +27,14 @@ _INT_DEFAULT_DATE_WIDTH = 2
 _INT_DEFAULT_ASSET_WIDTH = 5
 _INT_RENEGOTIATION_WIDTH = 4
 _RE_JOURNAL_ENTRY = re.compile(
-    r"^Data\s*:\t(?P<date>\S+)[ \t]*\r?\nTexto\s*:[ \t]*\r?\n(?P<text>.*?)(?=^Data\s*:|\Z)",
+    r"^Data[ ]*:\t(?P<date>[^\t\r\n ]+)[ ]*\r?\nTexto[ ]*:[ \t]*\r?\n(?P<text>.*?)"
+    r"(?=^Data[ ]*:\t[^\t\r\n]*\r?\nTexto[ ]*:|\Z)",
     re.DOTALL | re.MULTILINE,
 )
-_RE_JOURNAL_FIELD = re.compile(r"([^\t:\r\n]+?)\s*:\t([^\t\r\n]*)")
-_RE_FIRST_ENTRY = re.compile(r"^Data\s*:", re.MULTILINE)
+_RE_JOURNAL_FIELD = re.compile(r"([^\t:\r\n]+?)[ ]*:\t([^\t\r\n]*)")
+_RE_FIRST_ENTRY = re.compile(r"^Data[ ]*:\t", re.MULTILINE)
+_STR_NO_ANSWER = "Não existe resposta"
+_STR_LINE_SPACE = " \t\r\n"
 _STR_CODE_SEPARATOR = " - "
 
 
@@ -132,6 +135,8 @@ def _parse_table(bytes_page: bytes, *, cls_contract: FileContract) -> list[list[
     cls_parser = _TableCollector()
     cls_parser.feed(bytes_page.decode(STR_ENCODING))
     _check_labels(tuple(cls_parser.list_header), cls_contract=cls_contract)
+    if not cls_parser.list_rows:
+        raise ValueError(f"{cls_contract.str_name} page has no body rows")
     return cls_parser.list_rows
 
 
@@ -265,8 +270,9 @@ def parse_renegotiations(bytes_page: bytes, *, cls_contract: FileContract) -> pd
 @type_checker
 def _unquote(str_text: str) -> str:
     """Trim a journal text and drop the pair of quotes the source sometimes wraps it in."""
-    str_trimmed = str_text.strip()
-    return str_trimmed[1:-1].strip() if str_trimmed[:1] == str_trimmed[-1:] == '"' else str_trimmed
+    str_trimmed = str_text.strip(_STR_LINE_SPACE)
+    bool_quoted = str_trimmed[:1] == str_trimmed[-1:] == '"'
+    return str_trimmed[1:-1].strip(_STR_LINE_SPACE) if bool_quoted else str_trimmed
 
 
 @type_checker
@@ -280,9 +286,17 @@ def _split_journal(str_text: str) -> tuple[list[tuple[str, str]], list[tuple[str
     """
     cls_first = _RE_FIRST_ENTRY.search(str_text)
     list_entries = _RE_JOURNAL_ENTRY.findall(str_text)
-    if cls_first is None or not list_entries:
-        raise ValueError("daily journal without a Data / Texto entry")
+    if cls_first is None or len(list_entries) != len(_RE_FIRST_ENTRY.findall(str_text)):
+        raise ValueError("daily journal entries do not match its Data / Texto headers")
     return _RE_JOURNAL_FIELD.findall(str_text[: cls_first.start()]), list_entries
+
+
+@type_checker
+def _is_empty_journal(str_text: str) -> bool:
+    """Tell a blank export, or the no-result notice standing alone, from one with entries."""
+    return not str_text.strip() or (
+        _STR_NO_ANSWER in str_text and _RE_FIRST_ENTRY.search(str_text) is None
+    )
 
 
 @type_checker
@@ -308,9 +322,10 @@ def parse_daily_journal(bytes_export: bytes, *, cls_contract: FileContract) -> p
         When the header fields changed or the export has no ``Data`` / ``Texto`` entry.
     """
     tuple_columns = ("ATIVO", "SERIE", "SITUACAO", "CRITERIO_DE_CALCULO", "DATA", "TEXTO")
-    if is_empty_answer(bytes_export):
+    str_text = bytes_export.decode(STR_ENCODING)
+    if _is_empty_journal(str_text):
         return _empty_frame(tuple_columns)
-    list_fields, list_entries = _split_journal(bytes_export.decode(STR_ENCODING))
+    list_fields, list_entries = _split_journal(str_text)
     _check_labels(
         tuple(str_label for str_label, _ in list_fields) + cls_contract.tuple_required[-2:],
         cls_contract=cls_contract,

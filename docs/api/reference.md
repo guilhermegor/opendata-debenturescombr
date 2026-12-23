@@ -479,6 +479,7 @@ abaixo, cada ativo inadimplente nela; a data é repetida em cada linha. Colunas:
 (`date`; a fonte não rotula a coluna), `ATIVO` (`EMISSOR - CÓDIGO`), `MOTIVO` e
 `INFERIDO_CODIGO_DO_ATIVO`, seguidas de `url` e `updated_at`. A maior parte do histórico está em
 ativos já excluídos, por isso `bool_include_excluded` vale `True` por padrão.
+O filtro de data atua sobre a data da linha de inadimplência (medido ao vivo, 2026-12-23); o código do ativo é comparado sem distinguir maiúsculas, e `dt_fim` anterior a `dt_ini` levanta `ValueError` antes de qualquer download (a fonte o responderia como "sem resultado").
 
 ```python
 from datetime import date

@@ -12,6 +12,7 @@ is refused), so it is not exposed; filter ``DELIBERACAO`` on the returned frame 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date
 import hashlib
 from pathlib import Path
@@ -40,7 +41,10 @@ from opendata_debenturescombr._internal.utils.register_history_frame import (
     parse_defaults,
     parse_renegotiations,
 )
-from opendata_debenturescombr._internal.utils.tabular_reader import FileContract  # noqa: TID251
+from opendata_debenturescombr._internal.utils.tabular_reader import (
+    ContractError,
+    FileContract,  # noqa: TID251 -- type annotation only
+)
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -90,6 +94,25 @@ def _stamp(
 
 
 @type_checker
+def _require_range(*, dt_start: date, dt_end: date) -> None:
+    """Refuse a reversed range before any download (the source answers it as "no result")."""
+    if dt_end < dt_start:
+        raise ValueError(f"dt_end {dt_end} precedes dt_start {dt_start}")
+
+
+@type_checker
+def _require_asset(df_frame: pd.DataFrame, *, str_column: str, str_asset_code: str) -> None:
+    """Raise when a filtered read returns a different asset than the one requested.
+
+    The source matches the code case-insensitively, so the comparison is too. An empty code
+    means every asset and is not checked.
+    """
+    set_found = set(df_frame[str_column].str.casefold())
+    if str_asset_code and not set_found <= {str_asset_code.casefold()}:
+        raise ValueError(f"asked for {str_asset_code!r}, the source returned {sorted(set_found)}")
+
+
+@type_checker
 def _read_page(
     str_url: str,
     *,
@@ -98,8 +121,8 @@ def _read_page(
     path_cache_dir: Path | None,
     bool_use_cache: bool,
     fn_download: DownloadFn,
-) -> bytes:
-    """Fetch one result page through the daily cache and return its bytes."""
+) -> Path:
+    """Fetch one result page through the daily cache and return its path."""
     return download_daily(
         str_url,
         path_cache_dir=resolve_cache_dir(path_cache_dir),
@@ -108,7 +131,32 @@ def _read_page(
         str_suffix=".html",
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
-    ).read_bytes()
+    )
+
+
+@type_checker
+def _parse_page(
+    path_page: Path,
+    *,
+    str_url: str,
+    str_asset_code: str,
+    fn_parse: Callable[..., pd.DataFrame],
+    cls_contract: FileContract,
+) -> pd.DataFrame:
+    """Parse a cached page, check its asset and stamp provenance.
+
+    A parse or contract failure evicts the cached file, so a bad page is not served again.
+    """
+    bytes_page = path_page.read_bytes()
+    try:
+        df_frame = fn_parse(bytes_page, cls_contract=cls_contract)
+        _require_asset(
+            df_frame, str_column="INFERIDO_CODIGO_DO_ATIVO", str_asset_code=str_asset_code
+        )
+    except (ValueError, ContractError):
+        path_page.unlink(missing_ok=True)
+        raise
+    return _stamp(df_frame, str_url=str_url, cls_contract=cls_contract, bytes_body=bytes_page)
 
 
 @type_checker
@@ -179,9 +227,11 @@ def read_defaults(
     Raises
     ------
     ValueError
-        When ``str_asset_code`` is not alphanumeric or the page layout differs from the
-        pinned contract.
+        When ``str_asset_code`` is not alphanumeric, ``dt_end`` precedes ``dt_start``, the
+        source returns another asset, or the page layout differs from the pinned contract (the
+        cached page is then evicted).
     """
+    _require_range(dt_start=dt_start, dt_end=dt_end)
     str_url = _history_url(
         URL_DEFAULTS,
         dt_start=dt_start,
@@ -189,19 +239,21 @@ def read_defaults(
         str_asset_code=str_asset_code,
         str_op_exc=str(bool_include_excluded),
     )
-    bytes_page = _read_page(
+    str_span = f"{dt_start:%Y%m%d}-{dt_end:%Y%m%d}"
+    path_page = _read_page(
         str_url,
-        str_key=f"snd-defaults-{dt_start:%Y%m%d}-{dt_end:%Y%m%d}-{str_asset_code}-{bool_include_excluded}",
+        str_key=f"snd-defaults-{str_span}-{str_asset_code.casefold()}-{bool_include_excluded}",
         dt_reference=dt_reference,
         path_cache_dir=path_cache_dir,
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    return _stamp(
-        parse_defaults(bytes_page, cls_contract=CONTRACT_DEFAULTS),
+    return _parse_page(
+        path_page,
         str_url=str_url,
+        str_asset_code=str_asset_code,
+        fn_parse=parse_defaults,
         cls_contract=CONTRACT_DEFAULTS,
-        bytes_body=bytes_page,
     )
 
 
@@ -250,9 +302,11 @@ def read_renegotiations(
     Raises
     ------
     ValueError
-        When ``str_asset_code`` is not alphanumeric or the page layout differs from the
-        pinned contract.
+        When ``str_asset_code`` is not alphanumeric, ``dt_end`` precedes ``dt_start``, the
+        source returns another asset, or the page layout differs from the pinned contract (the
+        cached page is then evicted).
     """
+    _require_range(dt_start=dt_start, dt_end=dt_end)
     str_url = _history_url(
         URL_RENEGOTIATIONS,
         dt_start=dt_start,
@@ -260,19 +314,21 @@ def read_renegotiations(
         str_asset_code=str_asset_code,
         str_op_exc="Nada",
     )
-    bytes_page = _read_page(
+    str_span = f"{dt_start:%Y%m%d}-{dt_end:%Y%m%d}"
+    path_page = _read_page(
         str_url,
-        str_key=f"snd-renegotiations-{dt_start:%Y%m%d}-{dt_end:%Y%m%d}-{str_asset_code}",
+        str_key=f"snd-renegotiations-{str_span}-{str_asset_code.casefold()}",
         dt_reference=dt_reference,
         path_cache_dir=path_cache_dir,
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    return _stamp(
-        parse_renegotiations(bytes_page, cls_contract=CONTRACT_RENEGOTIATIONS),
+    return _parse_page(
+        path_page,
         str_url=str_url,
+        str_asset_code=str_asset_code,
+        fn_parse=parse_renegotiations,
         cls_contract=CONTRACT_RENEGOTIATIONS,
-        bytes_body=bytes_page,
     )
 
 
@@ -313,8 +369,10 @@ def read_daily_journal(
     with tempfile.TemporaryDirectory() as str_tmp:
         path_export = fn_download(str_url=str_url, path_dest=Path(str_tmp) / "diario.txt")
         bytes_export = path_export.read_bytes()
+    df_journal = parse_daily_journal(bytes_export, cls_contract=CONTRACT_DAILY_JOURNAL)
+    _require_asset(df_journal, str_column="ATIVO", str_asset_code=str_asset_code)
     return _stamp(
-        parse_daily_journal(bytes_export, cls_contract=CONTRACT_DAILY_JOURNAL),
+        df_journal,
         str_url=str_url,
         cls_contract=CONTRACT_DAILY_JOURNAL,
         bytes_body=bytes_export,

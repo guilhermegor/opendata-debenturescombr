@@ -257,3 +257,141 @@ def test_read_rejects_a_path_like_asset_code_before_any_download(
     """``../../x`` raises ``ValueError``; reaching the download seam would raise ``OSError``."""
     with pytest.raises(ValueError, match=re.escape("../../x")):
         fn_read(str_asset_code="../../x", fn_download=_forbidden_download)
+
+
+def _serve(str_url: str, *, bytes_body: bytes, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Stand in for the HTTP seam with a fixed body.
+
+    Parameters
+    ----------
+    bytes_body : bytes
+        The body to serve.
+    str_url : str
+        Ignored.
+    path_dest : pathlib.Path
+        Where the caller wants the bytes.
+    int_timeout_s : int
+        Ignored.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``, now holding the body.
+    """
+    path_dest.write_bytes(bytes_body)
+    return path_dest
+
+
+def test_read_defaults_literal_url(tmp_path: Path) -> None:
+    """The request carries the source's own query parameters, dates as dd/mm/yyyy."""
+    df_read = _read("inadimplencias_r.html", tmp_path=tmp_path, fn_read=read_defaults)
+    assert df_read["url"].iloc[0] == (
+        "https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/"
+        "inadimplencias_r.asp?op_exc=True&emissor=&ativo=&dt_ini=01/01/2000&dt_fim=21/12/2026"
+    )
+
+
+@pytest.mark.parametrize("fn_read", [read_defaults, read_renegotiations])
+def test_read_rejects_a_reversed_range_before_any_download(
+    *, fn_read: Callable[..., pd.DataFrame]
+) -> None:
+    """The source answers a reversed range as "no result"; it must not look like an empty one."""
+    with pytest.raises(ValueError, match="precedes"):
+        fn_read(dt_start=DT_DAY, dt_end=DT_START, fn_download=_forbidden_download)
+
+
+@pytest.mark.parametrize("fn_read", [read_defaults, read_renegotiations])
+def test_read_evicts_the_cached_page_on_a_layout_change(
+    *, fn_read: Callable[..., pd.DataFrame], tmp_path: Path
+) -> None:
+    """A page that fails the contract is deleted so the next call downloads again."""
+    str_name = "inadimplencias_r.html" if fn_read is read_defaults else "repactuacoes_r.html"
+    bytes_page = (PATH_FIXTURES / str_name).read_bytes().replace(b"Motivo", b"Razao")
+    bytes_page = bytes_page.replace("Deliberação".encode("latin-1"), b"Razao")
+    with pytest.raises(ValueError, match="labels changed"):
+        fn_read(
+            dt_start=DT_START,
+            dt_end=DT_DAY,
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_serve, bytes_body=bytes_page),
+        )
+    assert not list(tmp_path.rglob("snd-*"))
+
+
+def test_read_defaults_header_without_body_rows_raises(tmp_path: Path) -> None:
+    """A matching header with no body rows means the layout changed, not "no data"."""
+    bytes_page = (PATH_FIXTURES / "inadimplencias_r.html").read_bytes()
+    bytes_page = bytes_page.replace(b"Tab10333333", b"Renamed")
+    with pytest.raises(ValueError, match="no body rows"):
+        read_defaults(
+            dt_start=DT_START,
+            dt_end=DT_DAY,
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_serve, bytes_body=bytes_page),
+        )
+
+
+def test_read_renegotiations_returns_the_requested_asset_only(tmp_path: Path) -> None:
+    """A different asset than the one asked for raises (the match is case-insensitive)."""
+    with pytest.raises(ValueError, match="source returned"):
+        read_renegotiations(
+            dt_start=DT_START,
+            dt_end=DT_DAY,
+            str_asset_code="ZZZZ99",
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_copy_fixture, str_name="repactuacoes_r.html"),
+        )
+
+
+def test_read_daily_journal_asset_match_ignores_case() -> None:
+    """``sbsp13`` asks for the asset the export names ``SBSP13``."""
+    df_read = read_daily_journal(
+        "sbsp13", fn_download=partial(_copy_fixture, str_name="diario_e.txt")
+    )
+    assert not df_read.empty
+
+
+def test_read_daily_journal_rejects_another_asset() -> None:
+    """An export for a different asset than the one asked for raises."""
+    with pytest.raises(ValueError, match="source returned"):
+        read_daily_journal(
+            "PETR26", fn_download=partial(_copy_fixture, str_name="diario_e.txt")
+        )
+
+
+def test_read_daily_journal_keeps_a_data_line_inside_the_text() -> None:
+    """Free text starting with ``Data:`` does not cut the entry short."""
+    bytes_export = (
+        b"Diario\r\n\r\nAtivo     :\tABCD11\r\n"
+        b"S\xe9rie     :\t001\tSitua\xe7\xe3o  :\tX\tCrit\xe9rio de C\xe1lculo :\tY\r\n\r\n"
+        b'Data      :\t01/02/2003\r\nTexto     :\r\n"linha um\r\nData: nao e cabecalho\r\n'
+        b'fim"\r\n'
+    )
+    df_read = read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
+    assert df_read["TEXTO"].tolist() == ["linha um\r\nData: nao e cabecalho\r\nfim"]
+
+
+def test_read_daily_journal_keeps_a_0x85_byte_inside_the_text() -> None:
+    """A latin-1 ``0x85`` is a character of the text, never trimmed away as whitespace."""
+    bytes_export = (
+        b"Diario\r\n\r\nAtivo     :\tABCD11\r\n"
+        b"S\xe9rie     :\t001\tSitua\xe7\xe3o  :\tX\tCrit\xe9rio de C\xe1lculo :\tY\r\n\r\n"
+        b'Data      :\t01/02/2003\r\nTexto     :\r\n"\x85fim"\r\n'
+    )
+    df_read = read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
+    assert df_read["TEXTO"].iloc[0] == "\x85fim"
+
+
+def test_read_daily_journal_malformed_entry_raises() -> None:
+    """A ``Data`` line the entry pattern cannot parse is refused, never dropped."""
+    bytes_export = (
+        b"Diario\r\n\r\nAtivo     :\tABCD11\r\n"
+        b"S\xe9rie     :\t001\tSitua\xe7\xe3o  :\tX\tCrit\xe9rio de C\xe1lculo :\tY\r\n\r\n"
+        b'Data      :\t01/02/2003\r\nTexto     :\r\n"ok"\r\n'
+        b'Data      :\t\r\nTexto     :\r\n"sem data"\r\n'
+    )
+    with pytest.raises(ValueError, match="do not match"):
+        read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
