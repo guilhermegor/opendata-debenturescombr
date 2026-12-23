@@ -800,7 +800,7 @@ class _RedirectHandler(BaseHTTPRequestHandler):
 
 @pytest.mark.allow_network
 def test_download_primed_refuses_a_redirect(tmp_path: Path) -> None:
-    """A redirect is an ``OSError`` and nothing is written, as in ``download_file``."""
+    """A redirect is an ``OSError`` (``download_file`` says ``RuntimeError``), nothing written."""
     cls_server = HTTPServer(("127.0.0.1", 0), _RedirectHandler)
     threading.Thread(target=cls_server.serve_forever, daemon=True).start()
     str_base = f"http://127.0.0.1:{cls_server.server_port}"

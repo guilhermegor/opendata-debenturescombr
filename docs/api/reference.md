@@ -417,7 +417,7 @@ registros excluídos. Intervalo sem resultado devolve um quadro vazio (com as co
 
 Lê "Vencimentos Antecipados". A fonte só responde dentro de uma sessão preparada por um POST em
 `vencimentosantecipados_r.asp` com as mesmas datas (`dd/mm/aaaa`); o leitor faz os dois passos com
-o mesmo cookie e recusa qualquer redirecionamento (`OSError`), como `download_file`. Colunas: `DATA_DA_DECLARACOES` e `DATA_EMISSAO` como `date`, `VOLUME_EMITIDO` e
+o mesmo cookie e recusa qualquer redirecionamento (`OSError`; `download_file` levanta `RuntimeError` nesse caso). Colunas: `DATA_DA_DECLARACOES` e `DATA_EMISSAO` como `date`, `VOLUME_EMITIDO` e
 `ESTOQUE_EM_R` como `Decimal`, `ATIVO`, `EMISSOR` e `UNIDADE_MONETARIA` como texto, seguidas das
 colunas de proveniência. A linha final `Total` da fonte é descartada. O filtro `dt_start`/`dt_end`
 incide sobre a data da declaração (não a de emissão); `dt_end` anterior a `dt_start` levanta
