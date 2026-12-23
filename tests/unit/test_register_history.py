@@ -357,9 +357,7 @@ def test_read_daily_journal_asset_match_ignores_case() -> None:
 def test_read_daily_journal_rejects_another_asset() -> None:
     """An export for a different asset than the one asked for raises."""
     with pytest.raises(ValueError, match="source returned"):
-        read_daily_journal(
-            "PETR26", fn_download=partial(_copy_fixture, str_name="diario_e.txt")
-        )
+        read_daily_journal("PETR26", fn_download=partial(_copy_fixture, str_name="diario_e.txt"))
 
 
 def test_read_daily_journal_keeps_a_data_line_inside_the_text() -> None:
