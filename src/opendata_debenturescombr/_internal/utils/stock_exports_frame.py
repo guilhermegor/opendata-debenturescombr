@@ -10,6 +10,7 @@ preamble. Dates are ``dd/mm/yyyy``; quantities and volumes use a decimal comma a
 
 from __future__ import annotations
 
+from datetime import date
 from itertools import accumulate, zip_longest
 import re
 
@@ -24,8 +25,9 @@ from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
-_RE_ASSET = re.compile(r"Ativo:[ ]*(\S*)")
-_RE_STATUS = re.compile(r"Situa\S+o:[ ]*([^\t\r\n]*)")
+_RE_PREAMBLE = re.compile(
+    r"^Ativo:[ ]*([^\t\r\n]*?)[ ]*\t+Situa\S+o:[ ]*([^\t\r\n]*)", re.MULTILINE
+)
 
 
 @type_checker
@@ -106,6 +108,17 @@ def _typed(df_text: pd.DataFrame) -> pd.DataFrame:
 
 
 @type_checker
+def require_days_within(df_stock: pd.DataFrame, *, dt_start: date, dt_end: date) -> pd.DataFrame:
+    """Return ``df_stock`` unchanged, refusing a ``DATA`` day outside ``dt_start``..``dt_end``.
+
+    The source filters by day today (measured 2026-12-22); this catches it if that changes.
+    """
+    if not df_stock["DATA"].between(dt_start, dt_end).all():
+        raise ValueError(f"SND stock export holds a day outside {dt_start}..{dt_end}")
+    return df_stock
+
+
+@type_checker
 def normalise_stock_by_period(bytes_body: bytes, *, tuple_names: tuple[str, ...]) -> pd.DataFrame:
     """Type the per-period export (header row onwards).
 
@@ -160,12 +173,11 @@ def normalise_stock_by_asset(
         When the header differs from ``tuple_names``, the preamble does not name ``str_asset``
         with a status, a row has the wrong width or a cell is malformed.
     """
-    str_preamble = bytes_export.decode(STR_SND_ENCODING)
-    cls_asset = _RE_ASSET.search(str_preamble)
-    cls_status = _RE_STATUS.search(str_preamble)
-    if cls_asset is None or cls_status is None or cls_asset.group(1).upper() != str_asset.upper():
+    str_preamble = bytes_export[: len(bytes_export) - len(bytes_body)].decode(STR_SND_ENCODING)
+    cls_preamble = _RE_PREAMBLE.search(str_preamble)
+    if cls_preamble is None or cls_preamble.group(1).upper() != str_asset.upper():
         raise ValueError(f"SND stock-by-asset preamble does not name {str_asset!r} and a status")
     df_typed = _typed(_text_frame(bytes_body, tuple_names=tuple_names, int_header_rows=2))
-    return df_typed.assign(ATIVO=cls_asset.group(1), SITUACAO=cls_status.group(1).strip())[
+    return df_typed.assign(ATIVO=cls_preamble.group(1), SITUACAO=cls_preamble.group(2).strip())[
         ["ATIVO", "SITUACAO", *tuple_names]
     ]

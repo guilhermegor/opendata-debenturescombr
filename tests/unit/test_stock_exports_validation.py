@@ -205,3 +205,149 @@ def test_read_stock_by_period_types_the_columns_of_a_header_only_export(tmp_path
     )
     assert df_empty.empty
     assert df_empty.dtypes.to_dict() == df_full.dtypes.to_dict()
+
+
+def test_read_stock_by_period_evicts_a_cut_export_and_downloads_again(tmp_path: Path) -> None:
+    """After a refused export, a second read downloads again instead of reusing the cache."""
+    list_urls: list[str] = []
+    kwargs = {"dt_start": DT_START, "dt_end": DT_END, "dt_reference": DT_END}
+    with pytest.raises(ValueError, match="cut off"):
+        read_stock_by_period(
+            **kwargs,
+            path_cache_dir=tmp_path,
+            fn_download=_serve_bytes(BYTES_PERIOD.rstrip(b"\r\n"), list_urls=list_urls),
+        )
+    df_period = read_stock_by_period(
+        **kwargs,
+        path_cache_dir=tmp_path,
+        fn_download=_serve_bytes(BYTES_PERIOD, list_urls=list_urls),
+    )
+    assert len(list_urls) == 2
+    assert not df_period.empty
+
+
+def test_read_stock_by_asset_evicts_a_changed_header_and_downloads_again(tmp_path: Path) -> None:
+    """After a refused header, a second read downloads again."""
+    list_urls: list[str] = []
+    kwargs = {"dt_start": DT_START, "dt_end": DT_END, "dt_reference": DT_END}
+    with pytest.raises(ValueError, match="header changed"):
+        read_stock_by_asset(
+            "EPRR11",
+            **kwargs,
+            path_cache_dir=tmp_path,
+            fn_download=_serve_bytes(
+                BYTES_ASSET.replace(b"Quantidade", b"Qtd", 1), list_urls=list_urls
+            ),
+        )
+    read_stock_by_asset(
+        "EPRR11",
+        **kwargs,
+        path_cache_dir=tmp_path,
+        fn_download=_serve_bytes(BYTES_ASSET, list_urls=list_urls),
+    )
+    assert len(list_urls) == 2
+
+
+@pytest.mark.parametrize(
+    ("bytes_old", "bytes_new", "str_match"),
+    [
+        (b"1.541.758.232,08", b"1.541.758.232,0x", "malformed decimal-comma cell"),
+        (b"18/12/2026", b"32/13/2026", "time data|does not match|out of range|day is out"),
+    ],
+)
+def test_read_stock_by_period_evicts_a_malformed_cell_and_downloads_again(
+    *, tmp_path: Path, bytes_old: bytes, bytes_new: bytes, str_match: str
+) -> None:
+    """A bad volume or date raises ``ValueError``, leaves nothing cached, and a retry downloads."""
+    list_urls: list[str] = []
+    with pytest.raises(ValueError, match=str_match):
+        read_stock_by_period(
+            dt_start=DT_START,
+            dt_end=DT_END,
+            dt_reference=DT_END,
+            path_cache_dir=tmp_path,
+            fn_download=_serve_bytes(
+                BYTES_PERIOD.replace(bytes_old, bytes_new, 1), list_urls=list_urls
+            ),
+        )
+    assert not list(tmp_path.glob("*.txt"))
+    _read_period(BYTES_PERIOD, path_cache_dir=tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("bytes_old", "bytes_new", "str_match"),
+    [
+        (b"100.713,13", b"100.713,1x", "malformed decimal-comma cell"),
+        (b"18/12/2026", b"32/13/2026", "time data|does not match|out of range|day is out"),
+    ],
+)
+def test_read_stock_by_asset_evicts_a_malformed_cell(
+    *, tmp_path: Path, bytes_old: bytes, bytes_new: bytes, str_match: str
+) -> None:
+    """A bad volume or date in the per-asset export raises and leaves nothing cached."""
+    with pytest.raises(ValueError, match=str_match):
+        _read_asset(BYTES_ASSET.replace(bytes_old, bytes_new, 1), path_cache_dir=tmp_path)
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_stock_by_period_refuses_a_day_outside_the_range(tmp_path: Path) -> None:
+    """A day before ``dt_start`` raises and the export is evicted."""
+    with pytest.raises(ValueError, match="outside 2026-12-19..2026-12-21"):
+        read_stock_by_period(
+            dt_start=date(2026, 12, 19),
+            dt_end=DT_END,
+            dt_reference=DT_END,
+            path_cache_dir=tmp_path,
+            fn_download=_serve_bytes(BYTES_PERIOD, list_urls=[]),
+        )
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_stock_by_asset_refuses_a_day_outside_the_range(tmp_path: Path) -> None:
+    """A day after ``dt_end`` raises and the export is evicted."""
+    with pytest.raises(ValueError, match="outside 2026-12-01..2026-12-17"):
+        read_stock_by_asset(
+            "EPRR11",
+            dt_start=DT_START,
+            dt_end=date(2026, 12, 17),
+            dt_reference=DT_END,
+            path_cache_dir=tmp_path,
+            fn_download=_serve_bytes(BYTES_ASSET, list_urls=[]),
+        )
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_stock_by_asset_shares_one_cache_entry_across_letter_cases(tmp_path: Path) -> None:
+    """``eprr11`` and ``EPRR11`` download once."""
+    list_urls: list[str] = []
+    fn_download = _serve_bytes(BYTES_ASSET, list_urls=list_urls)
+    kwargs = {"dt_start": DT_START, "dt_end": DT_END, "dt_reference": DT_END}
+    read_stock_by_asset("EPRR11", **kwargs, path_cache_dir=tmp_path, fn_download=fn_download)
+    read_stock_by_asset("eprr11", **kwargs, path_cache_dir=tmp_path, fn_download=fn_download)
+    assert len(list_urls) == 1
+
+
+def test_read_stock_by_asset_reads_a_code_with_a_space(tmp_path: Path) -> None:
+    """``SNB 11`` is in the register: the space is URL-encoded and the preamble matches whole."""
+    list_urls: list[str] = []
+    df_asset = read_stock_by_asset(
+        "SNB 11",
+        dt_start=DT_START,
+        dt_end=DT_END,
+        dt_reference=DT_END,
+        path_cache_dir=tmp_path,
+        fn_download=_serve_bytes(
+            BYTES_ASSET.replace(b"EPRR11 ", b"SNB 11 ", 1), list_urls=list_urls
+        ),
+    )
+    assert set(df_asset["ATIVO"]) == {"SNB 11"}
+    assert "&ativo=SNB%2011&" in list_urls[0]
+
+
+def test_read_stock_by_asset_ignores_an_asset_line_outside_the_preamble(tmp_path: Path) -> None:
+    """An ``Ativo:`` line after the header does not stand in for the preamble's."""
+    bytes_export = (
+        BYTES_ASSET.replace(b"Ativo:", b"Xtivo:", 1) + b"Ativo: EPRR11\t\tSitua\xe7\xe3o:x\r\n"
+    )
+    with pytest.raises(ValueError, match="does not name"):
+        _read_asset(bytes_export, path_cache_dir=tmp_path)

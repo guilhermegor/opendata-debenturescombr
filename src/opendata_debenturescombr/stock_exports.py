@@ -13,6 +13,7 @@ from datetime import date
 from functools import partial
 from pathlib import Path
 import re
+from urllib.parse import quote
 
 import pandas as pd
 
@@ -35,13 +36,14 @@ from opendata_debenturescombr._internal.utils.snd_export import strip_preamble
 from opendata_debenturescombr._internal.utils.stock_exports_frame import (
     normalise_stock_by_asset,
     normalise_stock_by_period,
+    require_days_within,
 )
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
 _URL_BASE = "https://www.debentures.com.br/exploreosnd/consultaadados/estoque/"
 _FMT_DATE = "%d/%m/%Y"
-_RE_ASSET_CODE: re.Pattern[str] = re.compile(r"[A-Za-z0-9]+")
+_RE_ASSET_CODE: re.Pattern[str] = re.compile(r"[A-Za-z0-9]+(?: [A-Za-z0-9]+)*")
 
 
 @type_checker
@@ -79,22 +81,26 @@ def _complete_body(bytes_export: bytes) -> bytes:
 
 
 @type_checker
-def _parse_period(bytes_export: bytes) -> pd.DataFrame:
-    """Type a per-period export, without provenance columns."""
-    return normalise_stock_by_period(
+def _parse_period(bytes_export: bytes, *, dt_start: date, dt_end: date) -> pd.DataFrame:
+    """Type a per-period export, without provenance columns, checking its days are in range."""
+    df_period = normalise_stock_by_period(
         _complete_body(bytes_export), tuple_names=CONTRACT_STOCK_BY_PERIOD.tuple_required
     )
+    return require_days_within(df_period, dt_start=dt_start, dt_end=dt_end)
 
 
 @type_checker
-def _parse_asset(bytes_export: bytes, *, str_asset: str) -> pd.DataFrame:
-    """Type a per-asset export of ``str_asset``, without provenance columns."""
-    return normalise_stock_by_asset(
+def _parse_asset(
+    bytes_export: bytes, *, str_asset: str, dt_start: date, dt_end: date
+) -> pd.DataFrame:
+    """Type a per-asset export of ``str_asset``, without provenance columns, checking its range."""
+    df_asset = normalise_stock_by_asset(
         bytes_export,
         bytes_body=_complete_body(bytes_export),
         str_asset=str_asset,
         tuple_names=CONTRACT_STOCK_BY_ASSET.tuple_required,
     )
+    return require_days_within(df_asset, dt_start=dt_start, dt_end=dt_end)
 
 
 @type_checker
@@ -118,7 +124,12 @@ def _require_range(*, dt_start: date, dt_end: date) -> None:
 
 @type_checker
 def _require_asset_code(str_asset: str) -> None:
-    """Refuse a code that could escape the cache directory through the cache key."""
+    """Refuse a code that could escape the cache directory through the cache key.
+
+    A code is alphanumeric words joined by single spaces: the register holds one such code
+    (``SNB 11``, measured 2026-12-23 over the public and private registers), and the source
+    serves it when the space is URL-encoded.
+    """
     if not _RE_ASSET_CODE.fullmatch(str_asset):
         raise ValueError(f"not a plain SND asset code: {str_asset!r}")
 
@@ -162,9 +173,11 @@ def read_stock_by_period(
     Raises
     ------
     ValueError
-        When ``dt_end`` precedes ``dt_start``, the export has no header row, ends mid-line (cut
-        off), the header changed, a row has the wrong width or a cell is malformed. A refused
-        export is deleted from the cache first, so a retry downloads it again.
+        When ``dt_end`` precedes ``dt_start``, the export has no header row, ends mid-line, the
+        header changed, a row has the wrong width, a cell is malformed or a day falls outside
+        the range. A refused export is deleted from the cache first, so a retry downloads it
+        again. An export cut exactly at a line boundary is not caught here; the download's
+        Content-Length check refuses it as ``OSError`` before it is cached.
     RuntimeError
         When the range holds no stock day (a weekend, a future date): the source redirects to
         an error page instead of answering an empty export.
@@ -183,7 +196,10 @@ def read_stock_by_period(
         fn_download=fn_download,
     )
     return stamp_provenance(
-        _parse_or_evict(path_export=path_export, fn_parse=_parse_period),
+        _parse_or_evict(
+            path_export=path_export,
+            fn_parse=partial(_parse_period, dt_start=dt_start, dt_end=dt_end),
+        ),
         str_url=str_url,
         cls_contract=CONTRACT_STOCK_BY_PERIOD,
         str_content_hash=hash_artifact(path_export),
@@ -211,7 +227,7 @@ def read_stock_by_asset(
     str_asset : str
         The asset code (``CODIGO_DO_ATIVO`` of ``read_characteristics``); the source serves one
         asset per call and an empty code returns nothing. The source reads it case-insensitively
-        and answers with the upper-case code.
+        and answers with the upper-case code, so the cache key upper-cases it too.
     dt_start : datetime.date
         First stock day of the range.
     dt_end : datetime.date
@@ -235,10 +251,12 @@ def read_stock_by_asset(
     Raises
     ------
     ValueError
-        When ``str_asset`` is not a plain alphanumeric SND code, ``dt_end`` precedes
-        ``dt_start``, the export has no header row, ends mid-line (cut off), the preamble names
-        another asset, the header changed, a row has the wrong width or a cell is malformed. A
-        refused export is deleted from the cache first, so a retry downloads it again.
+        When ``str_asset`` is not a plain SND code (alphanumeric words joined by single spaces),
+        ``dt_end`` precedes ``dt_start``, the export has no header row, ends mid-line, the
+        preamble names another asset, the header changed, a row has the wrong width, a cell is
+        malformed or a day falls outside the range. A refused export is deleted from the cache
+        first, so a retry downloads it again. An export cut exactly at a line boundary is not
+        caught here; the download's Content-Length check refuses it as ``OSError``.
     OSError
         When the source answers an empty body, which it does for an unknown asset and for a
         range without a stock day of the asset.
@@ -247,11 +265,12 @@ def read_stock_by_asset(
     _require_range(dt_start=dt_start, dt_end=dt_end)
     str_url = (
         f"{_URL_BASE}estoqueporativo_e.asp?dt_ini={dt_start:{_FMT_DATE}}"
-        f"&dt_fim={dt_end:{_FMT_DATE}}&ativo={str_asset}&moeda=1&Op_exc=False&cab="
+        f"&dt_fim={dt_end:{_FMT_DATE}}&ativo={quote(str_asset)}&moeda=1&Op_exc=False&cab="
     )
+    str_code = str_asset.upper().replace(" ", "_")
     path_export = _fetch(
         str_url,
-        str_key=f"snd-stock-asset-{str_asset}-{dt_start:%Y%m%d}-{dt_end:%Y%m%d}",
+        str_key=f"snd-stock-asset-{str_code}-{dt_start:%Y%m%d}-{dt_end:%Y%m%d}",
         dt_reference=dt_reference,
         path_cache_dir=path_cache_dir,
         bool_use_cache=bool_use_cache,
@@ -259,7 +278,8 @@ def read_stock_by_asset(
     )
     return stamp_provenance(
         _parse_or_evict(
-            path_export=path_export, fn_parse=partial(_parse_asset, str_asset=str_asset)
+            path_export=path_export,
+            fn_parse=partial(_parse_asset, str_asset=str_asset, dt_start=dt_start, dt_end=dt_end),
         ),
         str_url=str_url,
         cls_contract=CONTRACT_STOCK_BY_ASSET,
