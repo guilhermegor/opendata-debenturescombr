@@ -8,7 +8,10 @@ from unittest.mock import Mock
 import pandas as pd
 import pytest
 
+from opendata_debenturescombr._internal.config.contracts import STR_FIRST_LABEL_STOCK
 from opendata_debenturescombr._internal.utils.http_downloader import DownloadFn, download_file
+from opendata_debenturescombr._internal.utils.snd_export import strip_preamble
+from opendata_debenturescombr._internal.utils.stock_exports_frame import require_days_within
 from opendata_debenturescombr.stock_exports import read_stock_by_asset, read_stock_by_period
 
 
@@ -210,15 +213,15 @@ def test_read_stock_by_period_types_the_columns_of_a_header_only_export(tmp_path
 def test_read_stock_by_period_evicts_a_cut_export_and_downloads_again(tmp_path: Path) -> None:
     """After a refused export, a second read downloads again instead of reusing the cache."""
     list_urls: list[str] = []
-    kwargs = {"dt_start": DT_START, "dt_end": DT_END, "dt_reference": DT_END}
+    dict_range = {"dt_start": DT_START, "dt_end": DT_END, "dt_reference": DT_END}
     with pytest.raises(ValueError, match="cut off"):
         read_stock_by_period(
-            **kwargs,
+            **dict_range,
             path_cache_dir=tmp_path,
             fn_download=_serve_bytes(BYTES_PERIOD.rstrip(b"\r\n"), list_urls=list_urls),
         )
     df_period = read_stock_by_period(
-        **kwargs,
+        **dict_range,
         path_cache_dir=tmp_path,
         fn_download=_serve_bytes(BYTES_PERIOD, list_urls=list_urls),
     )
@@ -229,11 +232,11 @@ def test_read_stock_by_period_evicts_a_cut_export_and_downloads_again(tmp_path: 
 def test_read_stock_by_asset_evicts_a_changed_header_and_downloads_again(tmp_path: Path) -> None:
     """After a refused header, a second read downloads again."""
     list_urls: list[str] = []
-    kwargs = {"dt_start": DT_START, "dt_end": DT_END, "dt_reference": DT_END}
+    dict_range = {"dt_start": DT_START, "dt_end": DT_END, "dt_reference": DT_END}
     with pytest.raises(ValueError, match="header changed"):
         read_stock_by_asset(
             "EPRR11",
-            **kwargs,
+            **dict_range,
             path_cache_dir=tmp_path,
             fn_download=_serve_bytes(
                 BYTES_ASSET.replace(b"Quantidade", b"Qtd", 1), list_urls=list_urls
@@ -241,7 +244,7 @@ def test_read_stock_by_asset_evicts_a_changed_header_and_downloads_again(tmp_pat
         )
     read_stock_by_asset(
         "EPRR11",
-        **kwargs,
+        **dict_range,
         path_cache_dir=tmp_path,
         fn_download=_serve_bytes(BYTES_ASSET, list_urls=list_urls),
     )
@@ -328,10 +331,10 @@ def test_read_stock_by_asset_shares_one_cache_entry_across_letter_cases(tmp_path
     """``eprr11`` and ``EPRR11`` download once."""
     list_urls: list[str] = []
     fn_download = _serve_bytes(BYTES_ASSET, list_urls=list_urls)
-    kwargs = {"dt_start": DT_START, "dt_end": DT_END, "dt_reference": DT_END}
-    read_stock_by_asset("EPRR11", **kwargs, path_cache_dir=tmp_path, fn_download=fn_download)
+    dict_range = {"dt_start": DT_START, "dt_end": DT_END, "dt_reference": DT_END}
+    read_stock_by_asset("EPRR11", **dict_range, path_cache_dir=tmp_path, fn_download=fn_download)
     df_lower = read_stock_by_asset(
-        "eprr11", **kwargs, path_cache_dir=tmp_path, fn_download=fn_download
+        "eprr11", **dict_range, path_cache_dir=tmp_path, fn_download=fn_download
     )
     assert len(list_urls) == 1
     assert set(df_lower["url"]) == {list_urls[0]}
@@ -374,3 +377,16 @@ def test_read_stock_by_asset_ignores_an_asset_line_outside_the_preamble(tmp_path
     )
     with pytest.raises(ValueError, match="does not name"):
         _read_asset(bytes_export, path_cache_dir=tmp_path)
+
+
+def test_require_days_within_accepts_date_max_as_an_open_end() -> None:
+    """``date.max`` is a valid bound: it must not overflow ``pd.Timestamp`` and evict an export."""
+    df_stock = pd.DataFrame({"DATA": [date(2026, 12, 21)]})
+    assert require_days_within(df_stock, dt_start=date.min, dt_end=date.max) is df_stock
+
+
+@pytest.mark.parametrize("bytes_export", [BYTES_PERIOD, BYTES_ASSET])
+def test_strip_preamble_returns_an_exact_suffix_of_the_export(bytes_export: bytes) -> None:
+    """The asset reader slices its preamble by length, so the body must be a pure suffix."""
+    bytes_body = strip_preamble(bytes_export, str_first_label=STR_FIRST_LABEL_STOCK)
+    assert bytes_export.endswith(bytes_body)
