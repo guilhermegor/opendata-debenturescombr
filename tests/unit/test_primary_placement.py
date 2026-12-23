@@ -563,13 +563,32 @@ def test_programs_refuse_a_data_cell_wider_than_the_header(tmp_path: Path) -> No
     assert not list(tmp_path.glob("*.txt"))
 
 
+def test_programs_refuse_a_later_row_wider_than_the_header(tmp_path: Path) -> None:
+    """A wide row after the first fails in the parser itself, and the export is evicted."""
+    list_lines = PATH_PROGRAMS.read_bytes().splitlines(keepends=True)
+    list_lines[-1] = list_lines[-1].rstrip(b"\r\n") + b"\textra\r\n"
+    with pytest.raises(ValueError, match="Expected 4 fields"):
+        _read_bytes(
+            "programs", bytes_export=b"".join(list_lines), path_cache_dir=tmp_path, list_urls=[]
+        )
+    assert not list(tmp_path.glob("*.txt"))
+
+
 def test_programs_drop_an_all_empty_unnamed_column(tmp_path: Path) -> None:
     """A trailing tab on every line adds an empty unnamed column, dropped without error."""
+    bytes_plain = PATH_PROGRAMS.read_bytes()
     bytes_tabbed = b"".join(
         bytes_line.rstrip(b"\r\n") + b"\t\r\n" if bytes_line.count(b"\t") == 3 else bytes_line
-        for bytes_line in PATH_PROGRAMS.read_bytes().splitlines(keepends=True)
+        for bytes_line in bytes_plain.splitlines(keepends=True)
     )
-    df_read = _read_bytes(
-        "programs", bytes_export=bytes_tabbed, path_cache_dir=tmp_path, list_urls=[]
+    df_tabbed = _read_bytes(
+        "programs", bytes_export=bytes_tabbed, path_cache_dir=tmp_path / "tabbed", list_urls=[]
     )
-    assert not [str_col for str_col in df_read.columns if str_col.startswith("Unnamed")]
+    df_plain = _read_bytes(
+        "programs", bytes_export=bytes_plain, path_cache_dir=tmp_path / "plain", list_urls=[]
+    )
+    assert (
+        bytes_tabbed != bytes_plain,
+        df_tabbed.columns.tolist(),
+        df_tabbed["EMISSOR"].tolist(),
+    ) == (True, df_plain.columns.tolist(), df_plain["EMISSOR"].tolist())

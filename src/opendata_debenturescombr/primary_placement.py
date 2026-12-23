@@ -57,7 +57,7 @@ URL_DISTRIBUTION_PROGRAMS = _URL_BASE + "programa_distribuicao_e.asp"
 
 
 @runtime_checkable
-class _Normalise(Protocol):
+class _Normaliser(Protocol):
     """The typing step of one export, writing its padding-row warning to ``cls_logger``."""
 
     def __call__(
@@ -132,7 +132,7 @@ def _read_export(  # noqa: PLR0913 -- the shared read path; each argument is one
     cls_contract: FileContract,
     str_first_label: str,
     fn_body: Callable[[bytes], bytes],
-    fn_normalise: _Normalise,
+    fn_normalise: _Normaliser,
     dt_reference: date | None,
     path_cache_dir: Path | None,
     bool_use_cache: bool,
@@ -194,8 +194,11 @@ def read_placement_commission(
     bool_use_cache : bool, optional
         ``False`` re-downloads even when the day's file is cached, by default ``True``.
     cls_logger : LogEmitter, optional
-        Sink for the empty-export and padding-row warnings; defaults to a stdlib-logger-backed
-        :class:`LogEmitter`.
+        Sink for every message the read writes (the cache hit/miss line, the empty-export and
+        padding-row warnings); defaults to a stdlib-logger-backed ``LogEmitter``. It lives in
+        ``_internal.utils.retry`` and is not re-exported (``__all__`` bans ``_internal``
+        names), so wrap a stdlib logger with ``LogEmitter(logger)``; a bare ``logging.Logger``
+        is refused by the runtime type check.
     fn_download : DownloadFn, optional
         The download seam, injected so tests never touch the network.
 
@@ -257,8 +260,11 @@ def read_placement_destination(
     bool_use_cache : bool, optional
         ``False`` re-downloads even when the day's file is cached, by default ``True``.
     cls_logger : LogEmitter, optional
-        Sink for the empty-export and padding-row warnings; defaults to a stdlib-logger-backed
-        :class:`LogEmitter`.
+        Sink for every message the read writes (the cache hit/miss line, the empty-export and
+        padding-row warnings); defaults to a stdlib-logger-backed ``LogEmitter``. It lives in
+        ``_internal.utils.retry`` and is not re-exported (``__all__`` bans ``_internal``
+        names), so wrap a stdlib logger with ``LogEmitter(logger)``; a bare ``logging.Logger``
+        is refused by the runtime type check.
     fn_download : DownloadFn, optional
         The download seam, injected so tests never touch the network.
 
@@ -315,8 +321,11 @@ def read_distribution_programs(
     bool_use_cache : bool, optional
         ``False`` re-downloads even when the day's file is cached, by default ``True``.
     cls_logger : LogEmitter, optional
-        Sink for the empty-export and padding-row warnings; defaults to a stdlib-logger-backed
-        :class:`LogEmitter`.
+        Sink for every message the read writes (the cache hit/miss line, the empty-export and
+        padding-row warnings); defaults to a stdlib-logger-backed ``LogEmitter``. It lives in
+        ``_internal.utils.retry`` and is not re-exported (``__all__`` bans ``_internal``
+        names), so wrap a stdlib logger with ``LogEmitter(logger)``; a bare ``logging.Logger``
+        is refused by the runtime type check.
     fn_download : DownloadFn, optional
         The download seam, injected so tests never touch the network.
 
