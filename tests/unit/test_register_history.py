@@ -1,7 +1,7 @@
 """Unit tests for the SND per-asset history readers (fixture-backed, no network)."""
 
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from functools import partial
 from pathlib import Path
 import re
@@ -11,6 +11,7 @@ import pytest
 
 from opendata_debenturescombr._internal.config.contracts import CONTRACT_DEFAULTS
 from opendata_debenturescombr._internal.utils.register_history_frame import (
+    _TableCollector,
     parse_defaults,
 )
 from opendata_debenturescombr.register_history import (
@@ -448,11 +449,6 @@ def _missing_row_open(bytes_page: bytes) -> bytes:
     )
 
 
-def _bogus_section(bytes_page: bytes) -> bytes:
-    """Insert a ``<![`` marked section the standard-library parser asserts on."""
-    return bytes_page.replace(b"<body", b"<![bogus]><body", 1)
-
-
 def _serve_page(
     fn_read: Callable[..., pd.DataFrame], *, bytes_page: bytes, tmp_path: Path
 ) -> pd.DataFrame:
@@ -479,7 +475,6 @@ def _serve_page(
         (_blank_first_date, "blank date"),
         (_missing_row_close, "opened before the previous one closed"),
         (_missing_row_open, "outside any row"),
-        (_bogus_section, "not the pinned layout"),
     ],
 )
 def test_read_refuses_and_evicts_a_structurally_broken_page(
@@ -599,14 +594,54 @@ def test_read_renegotiations_range_bounds_are_inclusive(tmp_path: Path) -> None:
     """A range whose ends are the first and last returned dates is accepted."""
     df_read = read_renegotiations(
         dt_start=date(2000, 2, 1),
-        dt_end=DT_DAY,
+        dt_end=date(2000, 12, 31),
         dt_reference=DT_DAY,
         path_cache_dir=tmp_path,
         fn_download=partial(_copy_fixture, str_name="repactuacoes_r.html"),
     )
     assert df_read["DATA_DE_REPACTUACAO"].min() == date(2000, 2, 1)
+    assert df_read["DATA_DE_REPACTUACAO"].max() <= date(2000, 12, 31)
 
-    """An ``ATIVO`` cell lacking `` - CODE`` raises instead of becoming the asset code."""
+
+def test_read_accepts_datetime_bounds(tmp_path: Path) -> None:
+    """``datetime`` bounds (a ``date`` subclass) compare fine with the returned dates."""
+    df_read = read_renegotiations(
+        dt_start=datetime(2000, 1, 1),
+        dt_end=datetime(2026, 12, 21),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_copy_fixture, str_name="repactuacoes_r.html"),
+    )
+    assert df_read["DATA_DE_REPACTUACAO"].iloc[0] == date(2000, 2, 1)
+
+
+def _raise_assertion(*, str_html: str) -> None:
+    """Stand in for ``HTMLParser.feed`` failing on a ``<![`` section."""
+    raise AssertionError(str_html[:1])
+
+
+def test_read_evicts_the_page_when_the_parser_asserts(
+    *, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An ``AssertionError`` from ``HTMLParser`` becomes ``ValueError`` and evicts the page."""
+    monkeypatch.setattr(
+        _TableCollector, "feed", lambda cls_self, str_html: _raise_assertion(str_html=str_html)
+    )
+    with pytest.raises(ValueError, match="not the pinned layout"):
+        _read("inadimplencias_r.html", tmp_path=tmp_path, fn_read=read_defaults)
+    assert not list(tmp_path.rglob("snd-*"))
+
+
+def test_read_defaults_refuses_a_notice_phrase_only_in_the_title(tmp_path: Path) -> None:
+    """The phrase in ``<title>`` is not the notice: header, no rows and no notice raises."""
+    bytes_page = (
+        (PATH_FIXTURES / "inadimplencias_r.html")
+        .read_bytes()
+        .replace(b"Tab10333333", b"Renamed")
+        .replace(b"<title>", b"<title>N\xe3o existe resposta ", 1)
+    )
+    with pytest.raises(ValueError, match="no body rows and no notice"):
+        _serve_page(read_defaults, bytes_page=bytes_page, tmp_path=tmp_path)
 
 
 def test_read_defaults_refuses_an_asset_cell_without_a_code(tmp_path: Path) -> None:

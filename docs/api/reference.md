@@ -507,7 +507,7 @@ Lê o diário (`Diário`) de um ativo: uma linha por entrada `Data` / `Texto`, c
 
 Limites conhecidos: uma exportação com um segundo bloco `Ativo` levanta `ValueError` (as entradas
 seriam rotuladas com o primeiro ativo), e uma linha do texto livre que comece com `Data` ou
-`Ativo` seguido de tabulação é indistinguível de um cabeçalho, então a exportação também levanta.
+`Ativo` seguido de dois-pontos e tabulação é indistinguível de um cabeçalho, então a exportação também levanta.
 Um texto com aspas internas (`"A" e "B"`) mantém as aspas externas, pois não há como separá-las do
 conteúdo.
 

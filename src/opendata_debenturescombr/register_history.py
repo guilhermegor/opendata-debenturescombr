@@ -13,7 +13,7 @@ is refused), so it is not exposed; filter ``DELIBERACAO`` on the returned frame 
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from functools import partial
 import hashlib
 from pathlib import Path
@@ -114,11 +114,17 @@ def _require_asset(df_frame: pd.DataFrame, *, str_column: str, str_asset_code: s
 
 
 @type_checker
+def _as_date(dt_value: date) -> date:
+    """Return the calendar day of a ``date`` or ``datetime`` (the frames hold plain dates)."""
+    return dt_value.date() if isinstance(dt_value, datetime) else dt_value
+
+
+@type_checker
 def _require_dates_in_range(
     df_frame: pd.DataFrame, *, str_column: str, dt_start: date, dt_end: date
 ) -> None:
     """Raise when the source returns a date outside the range that was asked for."""
-    if not df_frame[str_column].between(dt_start, dt_end).all():
+    if not df_frame[str_column].between(_as_date(dt_start), _as_date(dt_end)).all():
         raise ValueError(f"{str_column} holds dates outside {dt_start} to {dt_end}")
 
 
@@ -384,8 +390,8 @@ def read_daily_journal(
     ValueError
         When ``str_asset_code`` is empty or not alphanumeric, the export layout differs from
         the pinned contract, or the export holds a second asset block. A free-text line that
-        starts with ``Data`` or ``Ativo`` followed by a tab is indistinguishable from a header,
-        so such an export raises too.
+        starts with ``Data`` or ``Ativo`` followed by a colon and a tab is indistinguishable from
+        a header, so such an export raises too.
     """
     _check_asset_code(str_asset_code, bool_allow_empty=False)
     str_query = urlencode({"op_exc": "", "emissor": "", "ativo": str_asset_code})

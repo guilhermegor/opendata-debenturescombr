@@ -12,7 +12,8 @@ strict Windows-1252 decode refuses, so everything is decoded as latin-1; only AS
 and the no-break space are collapsed, so a ``0x85`` byte in a cell survives as data.
 
 Known limit of the journal: a free-text line that itself starts with ``Data`` or ``Ativo``
-followed by a tab cannot be told from a header, so such an export raises instead of parsing.
+followed by a colon and a tab cannot be told from a header, so such an export raises
+instead of parsing.
 """
 
 from __future__ import annotations
@@ -71,12 +72,16 @@ class _TableCollector(HTMLParser):
             "td": self._open_cell,
             "script": self._skip_open,
             "style": self._skip_open,
+            "title": self._skip_open,
+            "noscript": self._skip_open,
         }
         self._dict_end = {
             "table": self._close_table,
             "tr": self._close_row,
             "script": self._skip_close,
             "style": self._skip_close,
+            "title": self._skip_close,
+            "noscript": self._skip_close,
         }
         self._dict_sink = {_STR_HEADER_CLASS: self._sink_header, _STR_BODY_CLASS: self._sink_row}
 
