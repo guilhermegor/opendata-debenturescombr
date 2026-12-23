@@ -287,6 +287,51 @@ As URLs das exportações lidas pelos leitores acima, gravadas na coluna `url` d
 
 ---
 
+## Módulo: `primary_placement`
+
+Lê as três exportações do mercado primário do SND (<https://www.debentures.com.br>). Cada uma
+usa o cache diário em `$XDG_CACHE_HOME/opendata-debenturescombr`, descarta o preâmbulo de texto
+livre e devolve as colunas com os rótulos da fonte em UPPER_SNAKE, seguidas das colunas de
+proveniência `url` e `updated_at`. Uma exportação cortada no meio de uma linha é recusada
+(`ValueError`) e removida do cache, assim como qualquer exportação cujo conteúdo falhe a
+leitura; uma exportação só com cabeçalho devolve um quadro vazio com os tipos das colunas.
+Nenhuma das três escreve linha de fechamento.
+
+### `read_placement_commission(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Acompanhamento por colocação/comissão: uma linha por ativo. `DATA_DE_REGISTRO_CVM` como `date`;
+percentuais (`PERCENT_...`) e volumes como `Decimal`. Escopo medido em 2026-12-22: a base inteira
+do SND, 9.594 ativos com registro de 1981-09-10 a 2028-08-26 (há registros com data futura);
+não é um recorte recente. Os volumes estão na unidade que a fonte escreve (por exemplo
+`399,98` na moeda da emissão), sem reescala.
+
+### `read_placement_destination(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Destino de colocação por classe de investidor. O cabeçalho de duas linhas da fonte é unido: o
+rótulo da classe e o rótulo da coluna dão o nome. Datas como `date`, valor nominal e preço de
+subscrição como `Decimal`, quantidades como `Int64`. As colunas `TAXA_DE_AGIO`,
+`TAXA_DE_DESAGIO` e `TAXA_DE_BOOKBUILDING` ficam como texto: a fonte escreve ali a descrição do
+indexador (`DI + 0,75%`). Escopo medido em 2026-12-22: apenas 110 ativos, com início de
+distribuição entre 2013-03-11 e 2015-12-23; a exportação não cobre emissões recentes.
+
+### `read_distribution_programs(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Programas de distribuição: `PROGRAMA_DISTRIBUICAO`, `EMISSOR`, `COORDENADOR` e `VOLUME_TOTAL`
+como `Decimal`, em valor inteiro (`1300000000`, sem separador de milhar). Escopo medido em
+2026-12-22: 45 programas.
+
+```python
+from opendata_debenturescombr import read_placement_commission
+
+df_colocacao = read_placement_commission()
+```
+
+### `URL_PLACEMENT_COMMISSION`, `URL_PLACEMENT_DESTINATION`, `URL_DISTRIBUTION_PROGRAMS`
+
+As URLs das exportações lidas pelos três leitores, gravadas na coluna `url` de cada linha.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:

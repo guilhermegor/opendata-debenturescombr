@@ -17,6 +17,14 @@ from .participants import (
     read_instituicoes_depositarias,
 )
 from .primary_offers import URL_PRIMARY_OFFERS, read_primary_offers
+from .primary_placement import (
+    URL_DISTRIBUTION_PROGRAMS,
+    URL_PLACEMENT_COMMISSION,
+    URL_PLACEMENT_DESTINATION,
+    read_distribution_programs,
+    read_placement_commission,
+    read_placement_destination,
+)
 from .secondary_market import URL_SECONDARY_MARKET, read_secondary_market
 from .stock_to_mature import URL_STOCK_TO_MATURE, read_stock_to_mature
 
@@ -33,10 +41,13 @@ __all__ = [
     "read_bancos_mandatarios",
     "read_characteristics",
     "read_coordenadores",
+    "read_distribution_programs",
     "read_event_unit_prices",
     "read_events_agenda",
     "read_historical_prices",
     "read_instituicoes_depositarias",
+    "read_placement_commission",
+    "read_placement_destination",
     "read_primary_offers",
     "read_secondary_market",
     "read_stock_to_mature",
@@ -45,10 +56,13 @@ __all__ = [
     "URL_CHARACTERISTICS",
     "URL_CHARACTERISTICS_PRIVATE",
     "URL_COORDENADORES",
+    "URL_DISTRIBUTION_PROGRAMS",
     "URL_EVENT_UNIT_PRICES",
     "URL_EVENTS_AGENDA",
     "URL_HISTORICAL_PRICES",
     "URL_INSTITUICOES_DEPOSITARIAS",
+    "URL_PLACEMENT_COMMISSION",
+    "URL_PLACEMENT_DESTINATION",
     "URL_PRIMARY_OFFERS",
     "URL_SECONDARY_MARKET",
     "URL_STOCK_TO_MATURE",
