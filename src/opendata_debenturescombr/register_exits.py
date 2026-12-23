@@ -9,11 +9,13 @@ registrations). An empty range is an empty frame, not an error.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+import csv
+from datetime import date, datetime
 from functools import partial
 import hashlib
 from pathlib import Path
 import tempfile
+from urllib import parse
 
 import pandas as pd
 
@@ -37,6 +39,8 @@ from opendata_debenturescombr._internal.utils.register_exits_frame import (
     TUPLE_EARLY_DECIMAL_COLS,
     TUPLE_EXCLUDED_DATE_COLS,
     drop_noise_lines,
+    require_closing_line,
+    require_full_rows,
 )
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr._internal.utils.snd_session import download_primed
@@ -51,7 +55,7 @@ URL_EXCLUDED_REGISTRATIONS = f"{_STR_BASE}registrosexcluidos_e.asp"
 
 
 @type_checker
-def _read_export(
+def _read_export(  # noqa: PLR0913 -- one keyword per seam the two readers inject
     *,
     str_url: str,
     str_key: str,
@@ -61,6 +65,7 @@ def _read_export(
     bool_use_cache: bool,
     fn_download: DownloadFn,
     fn_normalise: Callable[[pd.DataFrame], pd.DataFrame],
+    fn_check_body: Callable[[bytes], None],
 ) -> tuple[pd.DataFrame, bytes]:
     """Download one export through the daily cache and read it as a typed frame.
 
@@ -84,6 +89,8 @@ def _read_export(
         The download seam.
     fn_normalise : Callable
         Renames and types the contract-validated text frame.
+    fn_check_body : Callable
+        Raises ``ValueError`` on an export body that is not whole (e.g. no closing line).
 
     Returns
     -------
@@ -102,7 +109,9 @@ def _read_export(
     bytes_export = path_export.read_bytes()
     try:
         df_typed = fn_normalise(
-            _read_text_frame(bytes_export=bytes_export, cls_contract=cls_contract)
+            _read_text_frame(
+                bytes_export=bytes_export, cls_contract=cls_contract, fn_check_body=fn_check_body
+            )
         )
     except (ValueError, ContractError):
         path_export.unlink(missing_ok=True)
@@ -111,11 +120,18 @@ def _read_export(
 
 
 @type_checker
-def _read_text_frame(*, bytes_export: bytes, cls_contract: FileContract) -> pd.DataFrame:
-    """Read an export's body as a contract-validated text frame."""
-    bytes_body = drop_noise_lines(
-        strip_preamble(bytes_export, str_first_label=cls_contract.tuple_required[0])
-    )
+def _read_text_frame(
+    *, bytes_export: bytes, cls_contract: FileContract, fn_check_body: Callable[[bytes], None]
+) -> pd.DataFrame:
+    """Read an export's body as a contract-validated text frame.
+
+    The source has no quoting, so ``QUOTE_NONE`` keeps a stray ``"`` in an issuer name from
+    swallowing the rows after it; a row narrower than the header is refused, not padded.
+    """
+    bytes_whole = strip_preamble(bytes_export, str_first_label=cls_contract.tuple_required[0])
+    fn_check_body(bytes_whole)
+    bytes_body = drop_noise_lines(bytes_whole)
+    require_full_rows(bytes_body)
     with tempfile.TemporaryDirectory() as str_tmp:
         path_body = Path(str_tmp) / "body.csv"
         path_body.write_bytes(bytes_body)
@@ -126,10 +142,31 @@ def _read_text_frame(*, bytes_export: bytes, cls_contract: FileContract) -> pd.D
             cls_contract=cls_contract,
             str_csv_sep="\t",
             str_encoding=STR_SND_ENCODING,
+            int_csv_quoting=csv.QUOTE_NONE,
         )
     if tuple(df_raw.columns) != cls_contract.tuple_required:
         raise ValueError(f"{cls_contract.str_name} header differs: {list(df_raw.columns)}")
     return df_raw
+
+
+@type_checker
+def _accept_body(bytes_body: bytes) -> None:
+    """Accept any body: the excluded-registrations export has no closing line to require."""
+
+
+@type_checker
+def _as_dates(*, dt_start: date, dt_end: date) -> tuple[date, date]:
+    """Refuse a ``datetime`` paired with a plain ``date``, then drop any time of day and zone.
+
+    The source filters on days, so ``datetime(2020, 1, 10, 15)`` to ``datetime(2020, 1, 20, 9)``
+    is a valid range, and a timezone-aware value never reaches a comparison with a naive one.
+    """
+    if isinstance(dt_start, datetime) != isinstance(dt_end, datetime):
+        raise ValueError("dt_start and dt_end must both be date or both be datetime, not a mix")
+    return (
+        date(dt_start.year, dt_start.month, dt_start.day),
+        date(dt_end.year, dt_end.month, dt_end.day),
+    )
 
 
 @type_checker
@@ -186,13 +223,16 @@ def read_early_maturities(
     Raises
     ------
     ValueError
-        When ``dt_end`` precedes ``dt_start``, the header has an extra column or a typed cell
-        has another shape (the cached export is then evicted).
+        When ``dt_end`` precedes ``dt_start``, one is a ``datetime`` and the other a plain
+        ``date``, the export lacks its closing ``Total`` line (cut short), a row is narrower or
+        wider than the header, the header has an extra column or a typed cell has another shape
+        (the cached export is then evicted).
     ContractError
         When a required column is missing from the header (evicted too).
     OSError
         On a transport failure or a download cut short of its ``Content-Length``.
     """
+    dt_start, dt_end = _as_dates(dt_start=dt_start, dt_end=dt_end)
     _require_range(dt_start=dt_start, dt_end=dt_end)
     str_op_exc = str(bool_include_excluded)
     str_start, str_end = f"{dt_start:%d/%m/%Y}", f"{dt_end:%d/%m/%Y}"
@@ -203,10 +243,7 @@ def read_early_maturities(
         "dt_ini": str_start,
         "dt_fim": str_end,
     }
-    str_url = (
-        f"{URL_EARLY_MATURITIES}?op_exc={str_op_exc}&emissor=&ativo="
-        f"&dt_ini={str_start}&dt_fim={str_end}"
-    )
+    str_url = f"{URL_EARLY_MATURITIES}?{parse.urlencode(dict_form, safe='/')}"
     df_typed, bytes_export = _read_export(
         str_url=str_url,
         str_key=f"snd-early-maturities-{dt_start:%Y%m%d}-{dt_end:%Y%m%d}-{str_op_exc}",
@@ -215,6 +252,7 @@ def read_early_maturities(
             tuple_date_cols=TUPLE_EARLY_DATE_COLS,
             tuple_decimal_cols=TUPLE_EARLY_DECIMAL_COLS,
         ),
+        fn_check_body=require_closing_line,
         cls_contract=CONTRACT_EARLY_MATURITIES,
         dt_reference=dt_reference,
         path_cache_dir=path_cache_dir,
@@ -224,9 +262,9 @@ def read_early_maturities(
             download_primed,
             str_prime_url=_URL_EARLY_MATURITIES_PRIME,
             dict_prime_form=dict_form,
-            bytes_if_empty="\t".join(CONTRACT_EARLY_MATURITIES.tuple_required).encode(
-                STR_SND_ENCODING
-            ),
+            bytes_if_empty=(
+                "\t".join(CONTRACT_EARLY_MATURITIES.tuple_required) + "\r\nTotal\t0,00"
+            ).encode(STR_SND_ENCODING),
         ),
     )
     return stamp_provenance(
@@ -251,6 +289,10 @@ def read_excluded_registrations(
     """Read the SND excluded registrations (Registros Excluídos), by month.
 
     Source: https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/registrosexcluidos_e.asp
+
+    Unlike the early-maturities export, this one has no closing line, so a cut at a row boundary
+    is caught only by the ``Content-Length`` check, and not at all when the source sends neither
+    that header nor chunked framing.
 
     Parameters
     ----------
@@ -277,15 +319,22 @@ def read_excluded_registrations(
     Raises
     ------
     ValueError
-        When the month of ``dt_end`` precedes that of ``dt_start``, the header has an extra
-        column or a date cell has another shape (the cached export is then evicted).
+        When the month of ``dt_end`` precedes that of ``dt_start``, one is a ``datetime`` and
+        the other a plain ``date``, a row is narrower or wider than the header, the header has an
+        extra column or a date cell has another shape (the cached export is then evicted).
     ContractError
         When a required column is missing from the header (evicted too).
+    OSError
+        On a transport failure, a 5xx status or a download cut short of its ``Content-Length``.
+    RuntimeError
+        On an HTTP status below 500 (4xx, or a blocked redirect), which a retry cannot fix.
     """
+    dt_start, dt_end = _as_dates(dt_start=dt_start, dt_end=dt_end)
     _require_range(dt_start=dt_start.replace(day=1), dt_end=dt_end.replace(day=1))
     str_url = f"{URL_EXCLUDED_REGISTRATIONS}?mes_ini={dt_start:%m/%Y}&mes_fim={dt_end:%m/%Y}"
     df_typed, bytes_export = _read_export(
         fn_normalise=partial(normalise_typed, tuple_date_cols=TUPLE_EXCLUDED_DATE_COLS),
+        fn_check_body=_accept_body,
         str_url=str_url,
         str_key=f"snd-excluded-registrations-{dt_start:%Y%m}-{dt_end:%Y%m}",
         cls_contract=CONTRACT_EXCLUDED_REGISTRATIONS,

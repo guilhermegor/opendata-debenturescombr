@@ -39,3 +39,49 @@ def drop_noise_lines(bytes_body: bytes) -> bytes:
         for bytes_line in bytes_body.splitlines(keepends=True)
         if not bytes_line.startswith(_TUPLE_NOISE_PREFIXES)
     )
+
+
+@type_checker
+def require_closing_line(bytes_body: bytes) -> None:
+    """Refuse an export whose last line is not the ``Total`` line or the "no results" notice.
+
+    The early-maturities export always closes with ``Total``, so a download cut at a row
+    boundary lacks it.
+
+    Parameters
+    ----------
+    bytes_body : bytes
+        The export from its header row on, before the noise lines are dropped.
+
+    Raises
+    ------
+    ValueError
+        If the last non-blank line is neither of the two closing lines.
+    """
+    bytes_last = bytes_body.rstrip().rsplit(b"\n", 1)[-1]
+    if not bytes_last.startswith(_TUPLE_NOISE_PREFIXES):
+        raise ValueError("Export has no closing Total line: the download was probably cut short")
+
+
+@type_checker
+def require_full_rows(bytes_body: bytes) -> None:
+    """Refuse a row whose tab count differs from the others'.
+
+    ``read_table`` pads a short row with blanks, which would turn a truncated line into a
+    row of missing values.
+
+    Parameters
+    ----------
+    bytes_body : bytes
+        The export from its header row on, noise lines already dropped.
+
+    Raises
+    ------
+    ValueError
+        If the non-blank lines (header included) do not all have the same number of cells.
+    """
+    set_widths = {
+        bytes_line.count(b"\t") for bytes_line in bytes_body.splitlines() if bytes_line.strip(b" ")
+    }
+    if len(set_widths) > 1:
+        raise ValueError(f"Rows differ in width from the header: {sorted(set_widths)} tabs")

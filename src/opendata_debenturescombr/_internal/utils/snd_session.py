@@ -2,16 +2,16 @@
 
 ``vencimentosantecipados_e.asp`` returns 500 unless the same session first POSTed
 ``vencimentosantecipados_r.asp`` with the dates: the ``ASPSESSIONID`` cookie that POST sets
-carries the query. The URLs are package constants, never user input, so the SSRF guard of
-``http_downloader`` is not repeated here.
+carries the query.
 """
 
 from __future__ import annotations
 
-from http.client import HTTPException
+from http.client import HTTPException, HTTPResponse
 from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib import parse, request
+from urllib.error import HTTPError
 
 from opendata_debenturescombr._internal.utils.http_downloader import _read_complete
 from opendata_debenturescombr._internal.utils.typing import type_checker
@@ -23,6 +23,27 @@ STR_BROWSER_USER_AGENT = (
 )
 _TIMEOUT_SECONDS = 30
 _BYTES_NO_RESULT = "Não existe resposta".encode("latin-1")
+
+
+@type_checker
+def _open_response(
+    *, cls_opener: request.OpenerDirector, cls_target: str | request.Request, int_timeout_s: int
+) -> HTTPResponse:
+    """Open one request, closing an error response before it escapes.
+
+    An ``HTTPError`` holds the open response body; left unclosed it is only released by the
+    garbage collector, which Python 3.14 reports as an unraisable exception.
+
+    Raises
+    ------
+    HTTPError
+        On an error status, after its body is closed.
+    """
+    try:
+        return cls_opener.open(cls_target, timeout=int_timeout_s)  # noqa: S310
+    except HTTPError as cls_err:
+        cls_err.close()
+        raise
 
 
 @type_checker
@@ -41,7 +62,9 @@ def _fetch(
         its declared ``Content-Length``.
     """
     try:
-        with cls_opener.open(cls_target, timeout=int_timeout_s) as cls_response:  # noqa: S310
+        with _open_response(
+            cls_opener=cls_opener, cls_target=cls_target, int_timeout_s=int_timeout_s
+        ) as cls_response:
             return _read_complete(cls_response, str_url=cls_response.url)
     except HTTPException as cls_err:
         raise OSError(f"Download cut short: {cls_err}") from cls_err
@@ -58,6 +81,9 @@ def download_primed(
     int_timeout_s: int = _TIMEOUT_SECONDS,
 ) -> Path:
     """POST the priming form, then fetch ``str_url`` with the cookie it set.
+
+    The URLs are package constants, never user input, so the SSRF guard of ``http_downloader``
+    (and its redirect refusal) is not repeated here.
 
     Parameters
     ----------
