@@ -270,7 +270,7 @@ def test_parse_extra_tab_raises() -> None:
 def test_parse_renamed_asset_header_raises() -> None:
     """A swapped header must fail instead of shifting the columns."""
     str_text = "Título\r\nA\r\nContato:c\tTelefone:t\r\nEmissores\tSituação\tAtivos\r\n"
-    with pytest.raises(ValueError, match="asset header"):
+    with pytest.raises(ValueError, match="unexpected asset header"):
         _parse(str_text)
 
 
@@ -280,7 +280,7 @@ def test_parse_renamed_asset_header_raises() -> None:
 def test_parse_header_with_a_moved_or_renamed_first_label_raises(*, str_header: str) -> None:
     """The first row after a contact line is the header whatever its first cell says."""
     str_text = f"Título\r\nA\r\nContato:c\tTelefone:t\r\n\r\n{str_header}\r\nEMP\tEMP11\tX\r\n"
-    with pytest.raises(ValueError, match="asset header"):
+    with pytest.raises(ValueError, match="unexpected asset header"):
         _parse(str_text)
 
 
@@ -493,7 +493,7 @@ def test_parse_title_ignores_case_accents_and_trailing_text() -> None:
 
 def test_parse_orphans_without_any_block_raises() -> None:
     """Orphan mode with no participant block is not an SND export."""
-    with pytest.raises(ValueError, match="no participant block"):
+    with pytest.raises(ValueError, match="^participant export: no participant block$"):
         _parse("Título\r\nAAA\tAAA11\tX\r\n", bool_orphans=True)
 
 
