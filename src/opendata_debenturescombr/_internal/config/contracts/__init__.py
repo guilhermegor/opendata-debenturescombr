@@ -63,6 +63,11 @@ from opendata_debenturescombr._internal.config.contracts.register_exits import (
     CONTRACT_EARLY_MATURITIES,
     CONTRACT_EXCLUDED_REGISTRATIONS,
 )
+from opendata_debenturescombr._internal.config.contracts.register_history import (
+    CONTRACT_DAILY_JOURNAL,
+    CONTRACT_DEFAULTS,
+    CONTRACT_RENEGOTIATIONS,
+)
 from opendata_debenturescombr._internal.config.contracts.secondary_market import (
     CONTRACT_SECONDARY_MARKET,
     STR_FIRST_LABEL_SECONDARY_MARKET,
@@ -90,6 +95,8 @@ __all__ = [
     "CONTRACT_CHARACTERISTICS",
     "CONTRACT_CONVERSIONS_SWAPS",
     "CONTRACT_COORDENADORES",
+    "CONTRACT_DAILY_JOURNAL",
+    "CONTRACT_DEFAULTS",
     "CONTRACT_DISTRIBUTION_PROGRAMS",
     "CONTRACT_EARLY_MATURITIES",
     "CONTRACT_EVENT_UNIT_PRICES",
@@ -100,6 +107,7 @@ __all__ = [
     "CONTRACT_PLACEMENT_COMMISSION",
     "CONTRACT_PLACEMENT_DESTINATION",
     "CONTRACT_PRIMARY_OFFERS",
+    "CONTRACT_RENEGOTIATIONS",
     "CONTRACT_SECONDARY_MARKET",
     "CONTRACT_STOCK_BY_ASSET",
     "CONTRACT_STOCK_BY_PERIOD",

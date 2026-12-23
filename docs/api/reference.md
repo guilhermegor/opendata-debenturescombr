@@ -465,6 +465,52 @@ A URL da exportação lida por `read_conversions_swaps`, gravada na coluna `url`
 
 ---
 
+## Módulo: `register_history`
+
+Lê os recortes de histórico por ativo do SND: inadimplências, repactuações e o diário.
+Inadimplências e repactuações existem só como tabelas HTML (a exportação `_e.asp` responde 404);
+o diário é uma exportação de texto, um ativo por chamada. Uma resposta "Não existe resposta"
+(ou um corpo vazio, o caso da maioria dos ativos no diário) vira um quadro vazio.
+
+### `read_defaults(*, dt_start, dt_end, str_asset_code="", bool_include_excluded=True, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Lê o histórico de inadimplências (`Inadimplências`) de um intervalo. A página lista uma data e,
+abaixo, cada ativo inadimplente nela; a data é repetida em cada linha. Colunas: `INFERIDO_DATA`
+(`date`; a fonte não rotula a coluna), `ATIVO` (`EMISSOR - CÓDIGO`), `MOTIVO` e
+`INFERIDO_CODIGO_DO_ATIVO`, seguidas de `url` e `updated_at`. A maior parte do histórico está em
+ativos já excluídos, por isso `bool_include_excluded` vale `True` por padrão.
+O filtro de data atua sobre a data da linha de inadimplência (medido ao vivo, 2026-12-23); o código do ativo é comparado sem distinguir maiúsculas, e `dt_fim` anterior a `dt_ini` levanta `ValueError` antes de qualquer download (a fonte o responderia como "sem resultado").
+
+```python
+from datetime import date
+
+from opendata_debenturescombr import read_defaults
+
+df_inadimplencias = read_defaults(dt_start=date(2000, 1, 1), dt_end=date(2026, 12, 21))
+```
+
+### `read_renegotiations(*, dt_start, dt_end, str_asset_code="", dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Lê o histórico de repactuações (`Repactuações`) de um intervalo. Colunas: `DATA_DE_REPACTUACAO`
+(`date`), `ATIVO`, `DELIBERACAO` (texto como `RCA - 13/01/2000`) e `INFERIDO_CODIGO_DO_ATIVO`,
+seguidas de `url` e `updated_at`.
+
+Limite conhecido: a página aceita um filtro `evento` (`AGD`/`AGE`/`RCA`), mas nenhuma combinação
+que funcione foi encontrada (com ativo vazio não retorna linhas, e sem intervalo de datas a
+página recusa a consulta). O filtro não é exposto; filtre `DELIBERACAO` no resultado.
+
+### `read_daily_journal(str_asset_code, *, fn_download=download_file) -> pd.DataFrame`
+
+Lê o diário (`Diário`) de um ativo: uma linha por entrada `Data` / `Texto`, com `ATIVO`, `SERIE`,
+`SITUACAO` e `CRITERIO_DE_CALCULO` repetidos, `DATA` (`date`) e `TEXTO` (texto livre), seguidos de
+`url` e `updated_at`. Não usa o cache diário, que recusa arquivos vazios.
+
+### `URL_DEFAULTS`, `URL_RENEGOTIATIONS`, `URL_DAILY_JOURNAL`
+
+As URLs base lidas por cada função; a coluna `url` traz a consulta completa.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:
