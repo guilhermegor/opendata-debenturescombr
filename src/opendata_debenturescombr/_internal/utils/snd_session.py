@@ -87,7 +87,8 @@ def download_primed(
 
     The URLs are package constants, never user input, so the host check of ``http_downloader``
     is not repeated here. Redirects are still refused, as there: the source answers 200 on the
-    priming POST and the export, and a redirect could hop a cookie-carrying request off-host.
+    priming POST and the export, so a redirect means the content would come from a location
+    the package never named.
 
     Parameters
     ----------

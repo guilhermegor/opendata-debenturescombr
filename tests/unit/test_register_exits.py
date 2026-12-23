@@ -778,10 +778,17 @@ def test_read_early_maturities_aware_and_naive_datetimes_do_not_raise_type_error
 
 
 class _RedirectHandler(BaseHTTPRequestHandler):
-    """Answer the priming POST with a redirect to another host."""
+    """Redirect the export GET to another host, and the priming POST too on ``/r-redirect``."""
 
     def do_POST(self) -> None:  # noqa: N802
-        """Redirect the priming POST."""
+        """Answer the priming POST: a redirect on ``/r-redirect``, else a 200 page."""
+        self.send_response(302 if self.path == "/r-redirect" else 200)
+        self.send_header("Location", "http://127.0.0.1:1/elsewhere")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_GET(self) -> None:  # noqa: N802
+        """Redirect the export GET."""
         self.send_response(302)
         self.send_header("Location", "http://127.0.0.1:1/elsewhere")
         self.send_header("Content-Length", "0")
@@ -794,6 +801,27 @@ class _RedirectHandler(BaseHTTPRequestHandler):
 @pytest.mark.allow_network
 def test_download_primed_refuses_a_redirect(tmp_path: Path) -> None:
     """A redirect is an ``OSError`` and nothing is written, as in ``download_file``."""
+    cls_server = HTTPServer(("127.0.0.1", 0), _RedirectHandler)
+    threading.Thread(target=cls_server.serve_forever, daemon=True).start()
+    str_base = f"http://127.0.0.1:{cls_server.server_port}"
+    try:
+        with pytest.raises(OSError, match="redirect blocked"):
+            download_primed(
+                str_url=f"{str_base}/e",
+                path_dest=tmp_path / "out.txt",
+                str_prime_url=f"{str_base}/r-redirect",
+                dict_prime_form={},
+                bytes_if_empty=b"unused",
+            )
+    finally:
+        cls_server.shutdown()
+        cls_server.server_close()
+    assert not (tmp_path / "out.txt").exists()
+
+
+@pytest.mark.allow_network
+def test_download_primed_refuses_a_redirect_on_the_export_get(tmp_path: Path) -> None:
+    """The priming POST answers 200, the export GET redirects: refused, nothing written."""
     cls_server = HTTPServer(("127.0.0.1", 0), _RedirectHandler)
     threading.Thread(target=cls_server.serve_forever, daemon=True).start()
     str_base = f"http://127.0.0.1:{cls_server.server_port}"
