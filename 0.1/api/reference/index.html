@@ -1095,6 +1095,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#modulo-register_exits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Módulo: register_exits
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Módulo: register_exits">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#read_early_maturities-dt_start-dt_end-bool_include_excludedtrue-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloadnone-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_early_maturities(*, dt_start, dt_end, bool_include_excluded=True, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=None) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read_excluded_registrations-dt_start-dt_end-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_excluded_registrations(*, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#url_early_maturities-e-url_excluded_registrations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        URL_EARLY_MATURITIES e URL_EXCLUDED_REGISTRATIONS
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adicionando-novos-modulos" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1814,6 +1864,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#modulo-register_exits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Módulo: register_exits
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Módulo: register_exits">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#read_early_maturities-dt_start-dt_end-bool_include_excludedtrue-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloadnone-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_early_maturities(*, dt_start, dt_end, bool_include_excluded=True, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=None) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read_excluded_registrations-dt_start-dt_end-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_excluded_registrations(*, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#url_early_maturities-e-url_excluded_registrations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        URL_EARLY_MATURITIES e URL_EXCLUDED_REGISTRATIONS
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adicionando-novos-modulos" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2161,9 +2261,36 @@ cache, assim como uma exportação cortada ou fora do contrato. Para um ativo de
 faixa sem dia de estoque do ativo, a fonte responde com corpo vazio e a leitura levanta
 <code>OSError</code>.</p>
 <hr />
+<h2 id="modulo-register_exits">Módulo: <code>register_exits</code><a class="headerlink" href="#modulo-register_exits" title="Permanent link">&para;</a></h2>
+<p>Lê as duas exportações do SND sobre ativos que saíram do registro: vencimentos antecipados e
+registros excluídos. Intervalo sem resultado devolve um quadro vazio (com as colunas), não erro.</p>
+<h3 id="read_early_maturities-dt_start-dt_end-bool_include_excludedtrue-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloadnone-pddataframe"><code>read_early_maturities(*, dt_start, dt_end, bool_include_excluded=True, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=None) -&gt; pd.DataFrame</code><a class="headerlink" href="#read_early_maturities-dt_start-dt_end-bool_include_excludedtrue-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloadnone-pddataframe" title="Permanent link">&para;</a></h3>
+<p>Lê "Vencimentos Antecipados". A fonte só responde dentro de uma sessão preparada por um POST em
+<code>vencimentosantecipados_r.asp</code> com as mesmas datas (<code>dd/mm/aaaa</code>); o leitor faz os dois passos com
+o mesmo cookie. Colunas: <code>DATA_DA_DECLARACOES</code> e <code>DATA_EMISSAO</code> como <code>date</code>, <code>VOLUME_EMITIDO</code> e
+<code>ESTOQUE_EM_R</code> como <code>Decimal</code>, <code>ATIVO</code>, <code>EMISSOR</code> e <code>UNIDADE_MONETARIA</code> como texto, seguidas das
+colunas de proveniência. A linha final <code>Total</code> da fonte é descartada. O filtro <code>dt_start</code>/<code>dt_end</code>
+incide sobre a data da declaração (não a de emissão); <code>dt_end</code> anterior a <code>dt_start</code> levanta
+<code>ValueError</code> antes de qualquer download. Intervalo com datas futuras é rejeitado pela fonte (HTTP
+500, <code>OSError</code>); intervalo passado sem resultado devolve o quadro vazio, com as colunas tipadas.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">opendata_debenturescombr</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_early_maturities</span>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="n">df_antecipados</span> <span class="o">=</span> <span class="n">read_early_maturities</span><span class="p">(</span><span class="n">dt_start</span><span class="o">=</span><span class="n">date</span><span class="p">(</span><span class="mi">2000</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">dt_end</span><span class="o">=</span><span class="n">date</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">21</span><span class="p">))</span>
+</span></code></pre></div>
+<h3 id="read_excluded_registrations-dt_start-dt_end-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe"><code>read_excluded_registrations(*, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame</code><a class="headerlink" href="#read_excluded_registrations-dt_start-dt_end-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" title="Permanent link">&para;</a></h3>
+<p>Lê "Registros Excluídos". A fonte filtra por mês (<code>MM/AAAA</code>), então apenas mês e ano das datas
+valem. Colunas: <code>DATA_DE_SAIDA</code> como <code>date</code>, <code>ATIVO</code>, <code>EMISSOR</code> e <code>MOTIVO</code> como texto (<code>MOTIVO</code> vem
+em branco na maioria das linhas), seguidas das colunas de proveniência. O filtro incide sobre o mês
+da data de saída; mês final anterior ao inicial levanta <code>ValueError</code>, e a fonte rejeita meses
+futuros.</p>
+<h3 id="url_early_maturities-e-url_excluded_registrations"><code>URL_EARLY_MATURITIES</code> e <code>URL_EXCLUDED_REGISTRATIONS</code><a class="headerlink" href="#url_early_maturities-e-url_excluded_registrations" title="Permanent link">&para;</a></h3>
+<p>As URLs das exportações, gravadas na coluna <code>url</code> de cada linha.</p>
+<hr />
 <h2 id="adicionando-novos-modulos">Adicionando novos módulos<a class="headerlink" href="#adicionando-novos-modulos" title="Permanent link">&para;</a></h2>
 <p>Coloque os novos módulos em <code>src/&lt;package_name&gt;/</code>. Exporte os símbolos públicos em <code>src/&lt;package_name&gt;/__init__.py</code> para que quem usa a biblioteca possa fazer:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kn">from</span><span class="w"> </span><span class="o">&lt;</span><span class="n">package_name</span><span class="o">&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">my_function</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="o">&lt;</span><span class="n">package_name</span><span class="o">&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">my_function</span>
 </span></code></pre></div>
 <p>Siga a convenção de uma classe por arquivo: funções utilitárias sem estado compartilhado ficam no nível do módulo, e não dentro de uma classe.</p>
 <hr />
