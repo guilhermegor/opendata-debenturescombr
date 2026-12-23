@@ -1184,6 +1184,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#modulo-register_history" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Módulo: register_history
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Módulo: register_history">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#read_defaults-dt_start-dt_end-str_asset_code-bool_include_excludedtrue-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_defaults(*, dt_start, dt_end, str_asset_code="", bool_include_excluded=True, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read_renegotiations-dt_start-dt_end-str_asset_code-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_renegotiations(*, dt_start, dt_end, str_asset_code="", dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read_daily_journalstr_asset_code-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_daily_journal(str_asset_code, *, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#url_defaults-url_renegotiations-url_daily_journal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        URL_DEFAULTS, URL_RENEGOTIATIONS, URL_DAILY_JOURNAL
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adicionando-novos-modulos" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1992,6 +2053,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#modulo-register_history" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Módulo: register_history
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Módulo: register_history">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#read_defaults-dt_start-dt_end-str_asset_code-bool_include_excludedtrue-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_defaults(*, dt_start, dt_end, str_asset_code="", bool_include_excluded=True, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read_renegotiations-dt_start-dt_end-str_asset_code-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_renegotiations(*, dt_start, dt_end, str_asset_code="", dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read_daily_journalstr_asset_code-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_daily_journal(str_asset_code, *, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#url_defaults-url_renegotiations-url_daily_journal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        URL_DEFAULTS, URL_RENEGOTIATIONS, URL_DAILY_JOURNAL
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adicionando-novos-modulos" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2372,9 +2494,13 @@ futuros.</p>
 <p>Baixa a exportação do dia (com cache diário), descarta o preâmbulo e a legenda <code>NOTAS:</code>, valida
 as 7 colunas da fonte e devolve uma linha por linha da fonte (a exportação lista só debêntures conversíveis ou permutáveis; a de 2026-12-21 trazia seis linhas, todas de um emissor): <code>CODIGO_DO_ATIVO</code>, <code>NOME_DA_EMPRESA</code>,
 <code>INICIO</code> e <code>FIM</code> (<code>date</code>), <code>CLASSE</code>, <code>PARIDADE</code> e <code>SITUACAO</code>, seguidas das colunas de
-proveniência <code>url</code> e <code>updated_at</code>. <code>FIM</code> fica vazio quando a fonte diz <code>Indeterminada</code>, e
-qualquer célula com <code>-</code> fica vazia (na exportação real, <code>CLASSE</code>). Cabeçalho com coluna extra, linha de
-largura errada ou data malformada levantam <code>ValueError</code> e removem o arquivo do cache.</p>
+proveniência <code>url</code> e <code>updated_at</code>. <code>FIM</code> fica vazio quando a fonte diz <code>Indeterminada</code> (ou
+<code>Indeterminado</code>, em qualquer caixa), e qualquer célula com <code>-</code> fica vazia (na exportação real,
+<code>CLASSE</code>). As células são separadas só por tabulação (aspas são texto literal). Cabeçalho com
+coluna extra, linha de largura errada (inclusive mais larga que o cabeçalho), linha sem
+<code>CODIGO_DO_ATIVO</code> ou data malformada levantam <code>ValueError</code>, e coluna obrigatória ausente levanta
+<code>ContractError</code>; ambos removem o arquivo do cache. Espaços depois da última coluna são
+preenchimento, não dado.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">opendata_debenturescombr</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_conversions_swaps</span>
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>
 </span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="n">df_conversoes</span> <span class="o">=</span> <span class="n">read_conversions_swaps</span><span class="p">()</span>
@@ -2382,9 +2508,41 @@ largura errada ou data malformada levantam <code>ValueError</code> e removem o a
 <h3 id="url_conversions_swaps"><code>URL_CONVERSIONS_SWAPS</code><a class="headerlink" href="#url_conversions_swaps" title="Permanent link">&para;</a></h3>
 <p>A URL da exportação lida por <code>read_conversions_swaps</code>, gravada na coluna <code>url</code> de cada linha.</p>
 <hr />
+<h2 id="modulo-register_history">Módulo: <code>register_history</code><a class="headerlink" href="#modulo-register_history" title="Permanent link">&para;</a></h2>
+<p>Lê os recortes de histórico por ativo do SND: inadimplências, repactuações e o diário.
+Inadimplências e repactuações existem só como tabelas HTML (a exportação <code>_e.asp</code> responde 404);
+o diário é uma exportação de texto, um ativo por chamada. Uma resposta "Não existe resposta"
+(ou um corpo vazio, o caso da maioria dos ativos no diário) vira um quadro vazio.</p>
+<h3 id="read_defaults-dt_start-dt_end-str_asset_code-bool_include_excludedtrue-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe"><code>read_defaults(*, dt_start, dt_end, str_asset_code="", bool_include_excluded=True, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame</code><a class="headerlink" href="#read_defaults-dt_start-dt_end-str_asset_code-bool_include_excludedtrue-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" title="Permanent link">&para;</a></h3>
+<p>Lê o histórico de inadimplências (<code>Inadimplências</code>) de um intervalo. A página lista uma data e,
+abaixo, cada ativo inadimplente nela; a data é repetida em cada linha. Colunas: <code>INFERIDO_DATA</code>
+(<code>date</code>; a fonte não rotula a coluna), <code>ATIVO</code> (<code>EMISSOR - CÓDIGO</code>), <code>MOTIVO</code> e
+<code>INFERIDO_CODIGO_DO_ATIVO</code>, seguidas de <code>url</code> e <code>updated_at</code>. A maior parte do histórico está em
+ativos já excluídos, por isso <code>bool_include_excluded</code> vale <code>True</code> por padrão.
+O filtro de data atua sobre a data da linha de inadimplência (medido ao vivo, 2026-12-23); o código do ativo é comparado sem distinguir maiúsculas, e <code>dt_fim</code> anterior a <code>dt_ini</code> levanta <code>ValueError</code> antes de qualquer download (a fonte o responderia como "sem resultado").</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>
+</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">opendata_debenturescombr</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_defaults</span>
+</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>
+</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="n">df_inadimplencias</span> <span class="o">=</span> <span class="n">read_defaults</span><span class="p">(</span><span class="n">dt_start</span><span class="o">=</span><span class="n">date</span><span class="p">(</span><span class="mi">2000</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">dt_end</span><span class="o">=</span><span class="n">date</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">21</span><span class="p">))</span>
+</span></code></pre></div>
+<h3 id="read_renegotiations-dt_start-dt_end-str_asset_code-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe"><code>read_renegotiations(*, dt_start, dt_end, str_asset_code="", dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame</code><a class="headerlink" href="#read_renegotiations-dt_start-dt_end-str_asset_code-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" title="Permanent link">&para;</a></h3>
+<p>Lê o histórico de repactuações (<code>Repactuações</code>) de um intervalo. Colunas: <code>DATA_DE_REPACTUACAO</code>
+(<code>date</code>), <code>ATIVO</code>, <code>DELIBERACAO</code> (texto como <code>RCA - 13/01/2000</code>) e <code>INFERIDO_CODIGO_DO_ATIVO</code>,
+seguidas de <code>url</code> e <code>updated_at</code>.</p>
+<p>Limite conhecido: a página aceita um filtro <code>evento</code> (<code>AGD</code>/<code>AGE</code>/<code>RCA</code>), mas nenhuma combinação
+que funcione foi encontrada (com ativo vazio não retorna linhas, e sem intervalo de datas a
+página recusa a consulta). O filtro não é exposto; filtre <code>DELIBERACAO</code> no resultado.</p>
+<h3 id="read_daily_journalstr_asset_code-fn_downloaddownload_file-pddataframe"><code>read_daily_journal(str_asset_code, *, fn_download=download_file) -&gt; pd.DataFrame</code><a class="headerlink" href="#read_daily_journalstr_asset_code-fn_downloaddownload_file-pddataframe" title="Permanent link">&para;</a></h3>
+<p>Lê o diário (<code>Diário</code>) de um ativo: uma linha por entrada <code>Data</code> / <code>Texto</code>, com <code>ATIVO</code>, <code>SERIE</code>,
+<code>SITUACAO</code> e <code>CRITERIO_DE_CALCULO</code> repetidos, <code>DATA</code> (<code>date</code>) e <code>TEXTO</code> (texto livre), seguidos de
+<code>url</code> e <code>updated_at</code>. Não usa o cache diário, que recusa arquivos vazios.</p>
+<h3 id="url_defaults-url_renegotiations-url_daily_journal"><code>URL_DEFAULTS</code>, <code>URL_RENEGOTIATIONS</code>, <code>URL_DAILY_JOURNAL</code><a class="headerlink" href="#url_defaults-url_renegotiations-url_daily_journal" title="Permanent link">&para;</a></h3>
+<p>As URLs base lidas por cada função; a coluna <code>url</code> traz a consulta completa.</p>
+<hr />
 <h2 id="adicionando-novos-modulos">Adicionando novos módulos<a class="headerlink" href="#adicionando-novos-modulos" title="Permanent link">&para;</a></h2>
 <p>Coloque os novos módulos em <code>src/&lt;package_name&gt;/</code>. Exporte os símbolos públicos em <code>src/&lt;package_name&gt;/__init__.py</code> para que quem usa a biblioteca possa fazer:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kn">from</span><span class="w"> </span><span class="o">&lt;</span><span class="n">package_name</span><span class="o">&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">my_function</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="kn">from</span><span class="w"> </span><span class="o">&lt;</span><span class="n">package_name</span><span class="o">&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">my_function</span>
 </span></code></pre></div>
 <p>Siga a convenção de uma classe por arquivo: funções utilitárias sem estado compartilhado ficam no nível do módulo, e não dentro de uma classe.</p>
 <hr />
