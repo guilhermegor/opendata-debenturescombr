@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date
 from functools import partial
+import logging
 from pathlib import Path
 import tempfile
 
@@ -48,6 +49,7 @@ from opendata_debenturescombr._internal.utils.tabular_reader import (
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
+_LOGGER = logging.getLogger(__name__)
 _URL_BASE = "https://www.debentures.com.br/exploreosnd/consultaadados/mercadoprimario/"
 URL_PLACEMENT_COMMISSION = _URL_BASE + "Colocacao-comissao_e.asp"
 URL_PLACEMENT_DESTINATION = _URL_BASE + "destinodecolocacao_e.asp"
@@ -137,6 +139,8 @@ def _read_export(  # noqa: PLR0913 -- the shared read path; each argument is one
             fn_normalise=fn_normalise,
         ),
     )
+    if df_typed.empty:
+        _LOGGER.warning("SND primary placement export %s holds no rows", str_key)
     return stamp_provenance(
         df_typed,
         str_url=str_url,
@@ -182,7 +186,8 @@ def read_placement_commission(
     ValueError
         When the export has no header row, ends mid-line (cut off) or a typed column holds text
         of another shape; a refused export is deleted from the daily cache so a retry downloads
-        it again. A header-only export returns an empty typed frame.
+        it again. A header-only export returns an empty typed frame and logs a warning; it is
+        cached like any other, so pass ``bool_use_cache=False`` to download again.
     """
     return _read_export(
         str_url=URL_PLACEMENT_COMMISSION,
@@ -237,7 +242,8 @@ def read_placement_destination(
     ValueError
         When the export has no header row, ends mid-line (cut off) or a typed column holds text
         of another shape; a refused export is deleted from the daily cache so a retry downloads
-        it again. A header-only export returns an empty typed frame.
+        it again. A header-only export returns an empty typed frame and logs a warning; it is
+        cached like any other, so pass ``bool_use_cache=False`` to download again.
     """
     return _read_export(
         str_url=URL_PLACEMENT_DESTINATION,
@@ -287,7 +293,8 @@ def read_distribution_programs(
     ValueError
         When the export has no header row, ends mid-line (cut off) or the volume holds text of
         another shape; a refused export is deleted from the daily cache. A header-only export
-        returns an empty typed frame.
+        returns an empty typed frame and logs a warning; it is cached like any other, so pass
+        ``bool_use_cache=False`` to download again.
     """
     return _read_export(
         str_url=URL_DISTRIBUTION_PROGRAMS,

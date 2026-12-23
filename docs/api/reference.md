@@ -294,8 +294,11 @@ usa o cache diário em `$XDG_CACHE_HOME/opendata-debenturescombr`, descarta o pr
 livre e devolve as colunas com os rótulos da fonte em UPPER_SNAKE, seguidas das colunas de
 proveniência `url` e `updated_at`. Uma exportação cortada no meio de uma linha é recusada
 (`ValueError`) e removida do cache, assim como qualquer exportação cujo conteúdo falhe a
-leitura; uma exportação só com cabeçalho devolve um quadro vazio com os tipos das colunas.
-Nenhuma das três escreve linha de fechamento.
+leitura; uma exportação só com cabeçalho devolve um quadro vazio com os tipos das colunas e
+registra um aviso (fica no cache como qualquer outra; use `bool_use_cache=False` para baixar de
+novo). Linhas de preenchimento (só a primeira célula preenchida) são descartadas e a contagem vai
+para o log; uma coluna sem nome com dados, ou uma quantidade com separador de milhar fora de
+grupos de três dígitos, é recusada (`ValueError`). Nenhuma das três escreve linha de fechamento.
 
 ### `read_placement_commission(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
 
