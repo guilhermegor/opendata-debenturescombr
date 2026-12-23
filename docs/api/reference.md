@@ -434,7 +434,7 @@ Lê "Registros Excluídos". A fonte filtra por mês (`MM/AAAA`), então apenas m
 valem. Colunas: `DATA_DE_SAIDA` como `date`, `ATIVO`, `EMISSOR` e `MOTIVO` como texto (`MOTIVO` vem
 em branco na maioria das linhas), seguidas das colunas de proveniência. O filtro incide sobre o mês
 da data de saída; mês final anterior ao inicial, `datetime` misturado com `date` ou linha de
-largura diferente do cabeçalho levantam `ValueError`, e a fonte rejeita meses futuros. Falha de
+largura diferente do cabeçalho levantam `ValueError`, e a fonte rejeita meses futuros. Esta exportação não tem linha final, então um corte em fronteira de linha só é detectado pelo `Content-Length` (e não é, se a fonte não o enviar). Falha de
 transporte, status 5xx ou download menor que o `Content-Length` levantam `OSError`; status abaixo
 de 500 (4xx) levanta `RuntimeError`.
 

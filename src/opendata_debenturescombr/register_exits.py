@@ -155,16 +155,23 @@ def _accept_body(bytes_body: bytes) -> None:
 
 
 @type_checker
-def _require_same_kind(*, dt_start: date, dt_end: date) -> None:
-    """Refuse a ``datetime`` paired with a plain ``date``, which cannot be compared."""
+def _as_dates(*, dt_start: date, dt_end: date) -> tuple[date, date]:
+    """Refuse a ``datetime`` paired with a plain ``date``, then drop any time of day and zone.
+
+    The source filters on days, so ``datetime(2020, 1, 10, 15)`` to ``datetime(2020, 1, 20, 9)``
+    is a valid range, and a timezone-aware value never reaches a comparison with a naive one.
+    """
     if isinstance(dt_start, datetime) != isinstance(dt_end, datetime):
         raise ValueError("dt_start and dt_end must both be date or both be datetime, not a mix")
+    return (
+        date(dt_start.year, dt_start.month, dt_start.day),
+        date(dt_end.year, dt_end.month, dt_end.day),
+    )
 
 
 @type_checker
 def _require_range(*, dt_start: date, dt_end: date) -> None:
     """Refuse a reversed range before any download."""
-    _require_same_kind(dt_start=dt_start, dt_end=dt_end)
     if dt_end < dt_start:
         raise ValueError(f"dt_end {dt_end} precedes dt_start {dt_start}")
 
@@ -225,6 +232,7 @@ def read_early_maturities(
     OSError
         On a transport failure or a download cut short of its ``Content-Length``.
     """
+    dt_start, dt_end = _as_dates(dt_start=dt_start, dt_end=dt_end)
     _require_range(dt_start=dt_start, dt_end=dt_end)
     str_op_exc = str(bool_include_excluded)
     str_start, str_end = f"{dt_start:%d/%m/%Y}", f"{dt_end:%d/%m/%Y}"
@@ -282,6 +290,10 @@ def read_excluded_registrations(
 
     Source: https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/registrosexcluidos_e.asp
 
+    Unlike the early-maturities export, this one has no closing line, so a cut at a row boundary
+    is caught only by the ``Content-Length`` check, and not at all when the source sends neither
+    that header nor chunked framing.
+
     Parameters
     ----------
     dt_start : datetime.date
@@ -307,8 +319,9 @@ def read_excluded_registrations(
     Raises
     ------
     ValueError
-        When the month of ``dt_end`` precedes that of ``dt_start``, the header has an extra
-        column or a date cell has another shape (the cached export is then evicted).
+        When the month of ``dt_end`` precedes that of ``dt_start``, one is a ``datetime`` and
+        the other a plain ``date``, a row is narrower or wider than the header, the header has an
+        extra column or a date cell has another shape (the cached export is then evicted).
     ContractError
         When a required column is missing from the header (evicted too).
     OSError
@@ -316,6 +329,7 @@ def read_excluded_registrations(
     RuntimeError
         On an HTTP status below 500 (4xx, or a blocked redirect), which a retry cannot fix.
     """
+    dt_start, dt_end = _as_dates(dt_start=dt_start, dt_end=dt_end)
     _require_range(dt_start=dt_start.replace(day=1), dt_end=dt_end.replace(day=1))
     str_url = f"{URL_EXCLUDED_REGISTRATIONS}?mes_ini={dt_start:%m/%Y}&mes_fim={dt_end:%m/%Y}"
     df_typed, bytes_export = _read_export(

@@ -81,7 +81,7 @@ def require_full_rows(bytes_body: bytes) -> None:
         If the non-blank lines (header included) do not all have the same number of cells.
     """
     set_widths = {
-        bytes_line.count(b"\t") for bytes_line in bytes_body.splitlines() if bytes_line.strip()
+        bytes_line.count(b"\t") for bytes_line in bytes_body.splitlines() if bytes_line.strip(b" ")
     }
     if len(set_widths) > 1:
         raise ValueError(f"Rows differ in width from the header: {sorted(set_widths)} tabs")

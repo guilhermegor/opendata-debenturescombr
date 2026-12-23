@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 import contextlib
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -435,12 +435,12 @@ def test_read_early_maturities_one_row_has_exact_dates_and_decimals(tmp_path: Pa
     ]
 
 
-def test_read_early_maturities_empty_export_has_no_declaration_dates(tmp_path: Path) -> None:
-    """A zero-row frame still has the date column, with no values."""
-    assert (
-        _read_early_bytes(tmp_path, bytes_export=_early_header_only())["DATA_EMISSAO"].tolist()
-        == []
-    )
+def test_read_early_maturities_empty_export_keeps_typed_columns(tmp_path: Path) -> None:
+    """A zero-row frame has no values and keeps the date and decimal columns as ``object``."""
+    df_empty = _read_early_bytes(tmp_path, bytes_export=_early_header_only())
+    assert df_empty[["DATA_EMISSAO", "VOLUME_EMITIDO"]].shape == (0, 2)
+    assert df_empty["DATA_EMISSAO"].dtype == "object"
+    assert df_empty["VOLUME_EMITIDO"].dtype == "object"
 
 
 def test_read_early_maturities_unparsable_date_is_refused(tmp_path: Path) -> None:
@@ -686,3 +686,52 @@ def test_read_early_maturities_export_500_after_a_results_page_raises_and_caches
             path_cache_dir=tmp_path,
         )
     assert not [path_file for path_file in tmp_path.rglob("*") if path_file.is_file()]
+
+
+def test_read_early_maturities_tab_only_row_is_refused(tmp_path: Path) -> None:
+    """A line of tabs is not blank: it has the wrong width and must not read as missing values."""
+    with pytest.raises(ValueError, match="differ in width"):
+        _read_early_bytes(tmp_path, bytes_export=_early_export(str_rows="\r\n\t"))
+
+
+def test_read_early_maturities_same_day_datetimes_are_a_valid_range(tmp_path: Path) -> None:
+    """The time of day does not make a same-day range reversed."""
+    list_urls: list[str] = []
+    read_early_maturities(
+        dt_start=datetime(2020, 1, 10, 15),
+        dt_end=datetime(2020, 1, 10, 9),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_serve(path_fixture=PATH_EARLY, list_urls=list_urls),
+    )
+    assert "dt_ini=10/01/2020&dt_fim=10/01/2020" in list_urls[0]
+
+
+def test_read_excluded_registrations_same_month_datetimes_are_a_valid_range(
+    tmp_path: Path,
+) -> None:
+    """Only the month counts, so a later time of day in the same month is not reversed."""
+    list_urls: list[str] = []
+    read_excluded_registrations(
+        dt_start=datetime(2020, 1, 10, 15),
+        dt_end=datetime(2020, 1, 20, 9),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_serve(path_fixture=PATH_EXCLUDED, list_urls=list_urls),
+    )
+    assert list_urls == [f"{URL_EXCLUDED_REGISTRATIONS}?mes_ini=01/2020&mes_fim=01/2020"]
+
+
+def test_read_early_maturities_aware_and_naive_datetimes_do_not_raise_type_error(
+    tmp_path: Path,
+) -> None:
+    """A timezone-aware start with a naive end compares as plain days."""
+    list_urls: list[str] = []
+    read_early_maturities(
+        dt_start=datetime(2020, 1, 1, tzinfo=UTC),
+        dt_end=datetime(2020, 2, 1),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_serve(path_fixture=PATH_EARLY, list_urls=list_urls),
+    )
+    assert "dt_ini=01/01/2020&dt_fim=01/02/2020" in list_urls[0]
