@@ -7,6 +7,7 @@ caches one download per reference day.
 
 from __future__ import annotations
 
+import csv
 from datetime import date
 import hashlib
 from pathlib import Path
@@ -63,6 +64,7 @@ def _parse_export(bytes_export: bytes) -> pd.DataFrame:
             cls_contract=CONTRACT_CONVERSIONS_SWAPS,
             str_csv_sep="\t",
             str_encoding=STR_SND_ENCODING,
+            int_csv_quoting=csv.QUOTE_NONE,
         )
     require_row_width(bytes_body, str_encoding=STR_SND_ENCODING)
     return normalise_conversions_swaps(df_raw)
@@ -105,7 +107,8 @@ def read_conversions_swaps(
     ------
     ValueError
         When the export has no header row, the header has an extra column, a row has the wrong
-        width or a date cell holds text of another shape (the cached export is then evicted).
+        width (a trailing tab moved from the header into the rows included) or no asset code, or
+        a date cell holds text of another shape (the cached export is then evicted).
     ContractError
         When a required column is missing from the header (evicted too).
     OSError

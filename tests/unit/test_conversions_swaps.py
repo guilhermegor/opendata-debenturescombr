@@ -266,6 +266,7 @@ def test_read_conversions_swaps_rejects_a_short_row(tmp_path: Path) -> None:
     """A row with fewer cells than the header raises instead of padding."""
     with pytest.raises(ValueError, match="unexpected width"):
         _read_text(_STR_HEAD + "AAAA11\tEMP\t01/11/2002\r\n", path_cache=tmp_path)
+    assert not list(tmp_path.glob("*.txt"))
 
 
 def test_read_conversions_swaps_rejects_data_past_the_last_column(tmp_path: Path) -> None:
@@ -277,9 +278,93 @@ def test_read_conversions_swaps_rejects_data_past_the_last_column(tmp_path: Path
 
 
 def test_read_conversions_swaps_keeps_typed_columns_when_empty(tmp_path: Path) -> None:
-    """A header-only export is an empty frame that still has every column."""
+    """A header-only export is an empty frame with the full column list and its dtypes."""
     df_out = _read_text(_STR_HEAD + "NOTAS: x\r\n", path_cache=tmp_path)
-    assert (len(df_out), "CODIGO_DO_ATIVO" in df_out.columns) == (0, True)
+    assert (len(df_out), [(str_col, str(dtype)) for str_col, dtype in df_out.dtypes.items()]) == (
+        0,
+        LIST_EMPTY_DTYPES,
+    )
+
+
+LIST_EMPTY_DTYPES = [
+    ("CODIGO_DO_ATIVO", "string"),
+    ("NOME_DA_EMPRESA", "string"),
+    ("INICIO", "object"),
+    ("FIM", "object"),
+    ("CLASSE", "string"),
+    ("PARIDADE", "string"),
+    ("SITUACAO", "string"),
+    ("url", "string"),
+    ("updated_at", "datetime64[ns, UTC]"),
+    ("source_key", "string"),
+    ("package_version", "string"),
+    ("ingestion_run_id", "string"),
+    ("content_hash", "string"),
+]
+
+
+@pytest.mark.parametrize("str_code", ["C", "CP", "NCP"])
+def test_read_conversions_swaps_keeps_a_real_class_code(*, tmp_path: Path, str_code: str) -> None:
+    """A real ``Classe`` code is kept as text, not treated as the ``-`` placeholder."""
+    df_out = _read_text(
+        _STR_HEAD + _STR_ROW.format(fim="").replace("\t-\t", f"\t{str_code}\t"),
+        path_cache=tmp_path,
+    )
+    assert df_out["CLASSE"].tolist() == [str_code]
+
+
+@pytest.mark.parametrize(
+    "str_open", ["Indeterminada", "Indeterminado", "INDETERMINADA", "indeterminado"]
+)
+def test_read_conversions_swaps_accepts_open_ended_variants(
+    *, tmp_path: Path, str_open: str
+) -> None:
+    """Gender and letter-case variants of the open-ended marker are missing, not errors."""
+    df_out = _read_text(_STR_HEAD + _STR_ROW.format(fim=str_open), path_cache=tmp_path)
+    assert df_out["FIM"].isna().tolist() == [True]
+
+
+def test_read_conversions_swaps_rejects_a_trailing_tab_moved_to_the_rows(tmp_path: Path) -> None:
+    """Rows wider than a header without trailing tab raise instead of shifting columns."""
+    str_head = _STR_HEAD.replace("\t\r\n", "\r\n")
+    str_row = _STR_ROW.format(fim="").replace("\r\n", "\t\r\n")
+    with pytest.raises(ValueError, match="unexpected width"):
+        _read_text(str_head + str_row, path_cache=tmp_path)
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_conversions_swaps_keeps_a_stray_quote_inside_its_cell(tmp_path: Path) -> None:
+    """A lone ``"`` is literal text and never merges the next rows into one cell."""
+    str_rows = _STR_ROW.format(fim="").replace("EMP", 'EMP "X') + _STR_ROW.format(fim="").replace(
+        "AAAA11", "BBBB11"
+    )
+    df_out = _read_text(_STR_HEAD + str_rows, path_cache=tmp_path)
+    assert df_out["CODIGO_DO_ATIVO"].tolist() == ["AAAA11", "BBBB11"]
+    assert df_out["NOME_DA_EMPRESA"].tolist() == ['EMP "X', "EMP"]
+
+
+def test_read_conversions_swaps_rejects_a_tab_only_line(tmp_path: Path) -> None:
+    """A row with no asset code raises instead of skipping the width check."""
+    with pytest.raises(ValueError, match="unexpected width"):
+        _read_text(_STR_HEAD + "\t\t\t\t\t\t\r\n", path_cache=tmp_path)
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_conversions_swaps_treats_trailing_whitespace_as_padding(tmp_path: Path) -> None:
+    """Spaces after the last column are padding, not data."""
+    df_out = _read_text(
+        _STR_HEAD + _STR_ROW.format(fim="").rstrip() + "\t  \r\n", path_cache=tmp_path
+    )
+    assert df_out["CODIGO_DO_ATIVO"].tolist() == ["AAAA11"]
+
+
+def test_read_conversions_swaps_evicts_on_a_headerless_export(tmp_path: Path) -> None:
+    """The no-header path leaves nothing in the cache."""
+    with pytest.raises(ValueError, match="without a header row"):
+        read_conversions_swaps(
+            dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_serve_bad
+        )
+    assert not list(tmp_path.glob("*.txt"))
 
 
 def test_read_conversions_swaps_keeps_a_latin1_next_line_byte_inside_a_cell(
