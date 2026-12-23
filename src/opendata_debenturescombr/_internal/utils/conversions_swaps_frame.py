@@ -73,7 +73,8 @@ def require_row_width(bytes_body: bytes, *, str_encoding: str) -> None:
     ValueError
         When a data row has fewer cells than the pinned columns, more cells than the header
         line, or data past its last pinned column. Empty lines are skipped; a line of spaces only
-        is a one-cell row and fails here, while a tab-only line of acceptable width passes and is
+        is a one-cell row and fails here on purpose (the source never pads), while a tab-only
+        line of acceptable width passes and is
         rejected for its missing asset code by :func:`require_asset_code`.
     """
     list_lines = [bytes_line.decode(str_encoding) for bytes_line in bytes_body.splitlines()]
@@ -109,6 +110,28 @@ def require_asset_code(series_code: pd.Series) -> None:
 
 
 @type_checker
+def require_unquoted_code(series_code: pd.Series) -> None:
+    """Refuse an asset code holding ``"`` (a quoted data cell keeps its quotes).
+
+    Parameters
+    ----------
+    series_code : pd.Series
+        The cleaned ``CODIGO_DO_ATIVO`` column.
+
+    Returns
+    -------
+    None
+
+    Raises
+    ------
+    ValueError
+        When any code contains a double quote.
+    """
+    if series_code.str.contains('"', regex=False, na=False).any():
+        raise ValueError("SND conversions and swaps asset code with a quote")
+
+
+@type_checker
 def normalise_conversions_swaps(df_raw: pd.DataFrame) -> pd.DataFrame:
     """Rename the frame to UPPER_SNAKE and type its two dates.
 
@@ -128,7 +151,8 @@ def normalise_conversions_swaps(df_raw: pd.DataFrame) -> pd.DataFrame:
     ------
     ValueError
         When the header carries a column the contract does not pin, a row has no asset code
-        (blank, spaces only or the ``-`` placeholder), or a date cell holds text of another
+        (blank, spaces only or the ``-`` placeholder) or one holding ``"``, or a date cell holds
+        text of another
         shape (the layout changed).
     """
     df_named = df_raw.loc[:, ~df_raw.columns.str.startswith("Unnamed")]
@@ -138,6 +162,7 @@ def normalise_conversions_swaps(df_raw: pd.DataFrame) -> pd.DataFrame:
         {_column_name(str_col): _clean_text(df_named[str_col]) for str_col in df_named.columns}
     )
     require_asset_code(df_text["CODIGO_DO_ATIVO"])
+    require_unquoted_code(df_text["CODIGO_DO_ATIVO"])
     df_text["FIM"] = df_text["FIM"].mask(df_text["FIM"].str.lower().isin(SET_OPEN_ENDED), pd.NA)
     df_text["INICIO"] = _to_date(df_text["INICIO"])
     df_text["FIM"] = _to_date(df_text["FIM"])

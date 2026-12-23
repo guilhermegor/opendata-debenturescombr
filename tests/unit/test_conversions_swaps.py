@@ -335,12 +335,31 @@ def test_read_conversions_swaps_rejects_a_trailing_tab_moved_to_the_rows(tmp_pat
 
 def test_read_conversions_swaps_keeps_a_stray_quote_inside_its_cell(tmp_path: Path) -> None:
     """A lone ``"`` is literal text and never merges the next rows into one cell."""
-    str_rows = _STR_ROW.format(fim="").replace("EMP", 'EMP "X') + _STR_ROW.format(fim="").replace(
+    str_rows = _STR_ROW.format(fim="").replace("EMP", '"EMP X') + _STR_ROW.format(fim="").replace(
         "AAAA11", "BBBB11"
     )
     df_out = _read_text(_STR_HEAD + str_rows, path_cache=tmp_path)
     assert df_out["CODIGO_DO_ATIVO"].tolist() == ["AAAA11", "BBBB11"]
-    assert df_out["NOME_DA_EMPRESA"].tolist() == ['EMP "X', "EMP"]
+    assert df_out["NOME_DA_EMPRESA"].tolist() == ['"EMP X', "EMP"]
+
+
+def test_read_conversions_swaps_rejects_a_quoted_asset_code(tmp_path: Path) -> None:
+    """A quoted data cell keeps its quotes under ``QUOTE_NONE``, so the code is refused."""
+    str_row = _STR_ROW.format(fim="").replace("AAAA11", '"AAAA11"')
+    with pytest.raises(ValueError, match="asset code with a quote"):
+        _read_text(_STR_HEAD + str_row, path_cache=tmp_path)
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_conversions_swaps_rejects_a_row_wider_than_the_header(
+    tmp_path: Path,
+) -> None:
+    """Pandas shifts such a row into an index, so the width check is what rejects it."""
+    with pytest.raises(ValueError, match="unexpected width"):
+        _read_text(
+            _STR_HEAD + _STR_ROW.format(fim="").rstrip() + "\tx\ty\tz\r\n", path_cache=tmp_path
+        )
+    assert not list(tmp_path.glob("*.txt"))
 
 
 @pytest.mark.parametrize(

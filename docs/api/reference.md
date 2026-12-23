@@ -85,7 +85,7 @@ debênture negociada e dia. As colunas seguem os rótulos da fonte em UPPER_SNAK
 `EMISSOR`, `CODIGO_DO_ATIVO`, `ISIN`, `QUANTIDADE`, `NUMERO_DE_NEGOCIOS`, `PU_MINIMO`,
 `PU_MEDIO`, `PU_MAXIMO`, `PU_DA_CURVA`): datas como `date`, contagens como `Int64`, preços e
 percentual da curva como `Decimal` (`ND` e `-` viram ausentes), seguidas das colunas de
-proveniência `url` e `updated_at`.
+proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`.
 
 ```python
 from datetime import date
@@ -127,7 +127,7 @@ Baixa a exportação das debêntures emitidas entre `dt_start` e `dt_end` (com c
 intervalo em `$XDG_CACHE_HOME/opendata-debenturescombr`), descarta o título e a linha
 `Volume Total:` e devolve uma linha por debênture. As colunas seguem os rótulos da fonte em
 UPPER_SNAKE (`CODIGO_DO_ATIVO`, `EMISSOR`, `SITUACAO`, `VOLUME_EM_MOEDA_DA_EPOCA`, ...): datas
-como `date`, o volume como `Decimal`, seguidas das colunas de proveniência `url` e `updated_at`.
+como `date`, o volume como `Decimal`, seguidas das colunas de proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`.
 Levanta `ValueError` quando `dt_start` é posterior a `dt_end` ou quando a exportação não traz a
 linha `Volume Total:` (download truncado). Um período sem ofertas devolve um quadro sem linhas,
 com as colunas já tipadas (datas como `date`, volume como `Decimal`).
@@ -153,7 +153,7 @@ Lê o PU histórico do SND (exportação "PU Histórico" de <https://www.debentu
 
 Baixa a exportação de preços unitários (PU) das debêntures entre `dt_start` e `dt_end` (ambos
 obrigatórios, inclusivos) e devolve uma linha por ativo e data, com as colunas de proveniência
-`url` e `updated_at`. Um período sem preços (fim de semana, feriado, data futura) devolve um
+`url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. Um período sem preços (fim de semana, feriado, data futura) devolve um
 quadro vazio com as colunas tipadas; um download cortado levanta `ValueError`.
 
 ```python
@@ -182,7 +182,7 @@ Baixa a exportação do dia (com cache diário em `$XDG_CACHE_HOME/opendata-debe
 descarta o preâmbulo de texto livre, valida as 6 colunas da fonte e devolve uma linha por
 evento e ativo. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`DATA`, `ATIVO`,
 `TIPO_DE_EVENTO`, `PU_DE_EVENTO`, `SITUACAO`, `LIQUIDACAO`): `DATA` como `date`, `PU_DE_EVENTO`
-como `Decimal`, seguidas das colunas de proveniência `url` e `updated_at`.
+como `Decimal`, seguidas das colunas de proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`.
 
 A URL não aceita parâmetros e devolve o histórico inteiro (medido em 2026-12-22: cerca de
 142 mil linhas desde 2001-02-01, eventos `Registrado` e `Excluído`), não um único dia;
@@ -216,7 +216,7 @@ descarta o preâmbulo de texto livre, valida as 8 colunas da fonte e devolve uma
 evento agendado (juros, amortização, prêmio, vencimento...). As colunas seguem os rótulos da
 fonte em UPPER_SNAKE (`DATA_DO_EVENTO`, `DATA_DO_PAGAMENTO`, `EMISSOR`, `ATIVO`, `EVENTO`,
 `TIPO`, `TAXA_PERCENTUAL`, `LIQUIDACAO`): datas como `date`, a taxa como `Decimal`, seguidas
-das colunas de proveniência `url` e `updated_at`.
+das colunas de proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`.
 
 A URL não aceita parâmetros e responde sempre com todos os eventos agendados a partir do dia
 seguinte à geração (medido em 2026-12-22: cerca de 94 500 linhas, de 2026-12-23 a 2099-12-31,
@@ -253,7 +253,7 @@ exportação cortada (sem a linha final `Total`) é recusada com `ValueError` e 
 cache; uma linha sem código de ativo, além do `Total`, também é recusada.
 As colunas seguem os rótulos da fonte em UPPER_SNAKE (`DATA_DO_EVENTO`, `ATIVO`, `EMISSOR`,
 `ESTOQUE_EM`, ...): datas como `date`, `VOLUME_EMITIDO` e `ESTOQUE_EM` como `Decimal`, seguidas
-das colunas de proveniência `url` e `updated_at`. A data de geração do rótulo
+das colunas de proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. A data de geração do rótulo
 `Estoque em dd/mm/aaaa` é removida e a linha final `Total` é descartada.
 
 ```python
@@ -273,7 +273,7 @@ Assinatura de cada um: `(*, dt_reference=None, path_cache_dir=None, bool_use_cac
 Leem os registros de participantes do SND, que são blocos (nome, contato, ativos atendidos) e não
 tabelas, e devolvem uma linha por par participante-ativo, com cache diário. Colunas: `CONTATO`,
 `TELEFONE`, `EMISSORES`, `ATIVOS` e `SITUACAO` (rótulos do arquivo), `INFERIDO_PARTICIPANTE` (a linha
-de nome, sem rótulo na fonte) e a proveniência `url` e `updated_at`.
+de nome, sem rótulo na fonte) e a proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`.
 
 O leitor recusa com `ValueError` (e apaga o arquivo do cache) uma exportação cuja primeira linha não
 é o título esperado do relatório; cujas linhas de contato não trazem `Contato:` e `Telefone:` uma vez
@@ -298,7 +298,7 @@ As URLs das exportações lidas pelos leitores acima, gravadas na coluna `url` d
 Lê as três exportações do mercado primário do SND (<https://www.debentures.com.br>). Cada uma
 usa o cache diário em `$XDG_CACHE_HOME/opendata-debenturescombr`, descarta o preâmbulo de texto
 livre e devolve as colunas com os rótulos da fonte em UPPER_SNAKE, seguidas das colunas de
-proveniência `url` e `updated_at`. Uma exportação cortada no meio de uma linha é recusada
+proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. Uma exportação cortada no meio de uma linha é recusada
 (`ValueError`) e removida do cache, assim como qualquer exportação cujo conteúdo falhe a
 leitura; uma exportação só com cabeçalho devolve um quadro vazio com os tipos das colunas.
 Nenhuma das três escreve linha de fechamento.
@@ -353,7 +353,7 @@ exportação traz o cadastro inteiro (cerca de 10 mil ativos, registrados e excl
 seguem os rótulos da fonte em UPPER_SNAKE (`EMISSOR`, `ATIVO`, `DATA_DE_VENCIMENTO`,
 `PRAZO_EM_ANOS_DE_VENCIMENTO`, ...): datas como `date`, prazos em anos como `Decimal`; `-` e
 `Indeterminada` (debênture perpétua, sem vencimento) viram nulo, e qualquer outro texto fora do
-formato de data levanta `ValueError`. Seguem as colunas de proveniência `url` e `updated_at`. Uma
+formato de data levanta `ValueError`. Seguem as colunas de proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. Uma
 exportação cortada ou rejeitada é removida do cache. As duas médias do preâmbulo não são
 devolvidas: a média simples dos prazos das linhas (29,5 anos em 2026-12-22) não reproduz o 6,8 da
 fonte.
@@ -455,13 +455,15 @@ Lê a exportação "Conversões / Permutas" do SND de <https://www.debentures.co
 Baixa a exportação do dia (com cache diário), descarta o preâmbulo e a legenda `NOTAS:`, valida
 as 7 colunas da fonte e devolve uma linha por linha da fonte (a exportação lista só debêntures conversíveis ou permutáveis; a de 2026-12-21 trazia seis linhas, todas de um emissor): `CODIGO_DO_ATIVO`, `NOME_DA_EMPRESA`,
 `INICIO` e `FIM` (`date`), `CLASSE`, `PARIDADE` e `SITUACAO`, seguidas das colunas de
-proveniência `url` e `updated_at`. `FIM` fica vazio quando a fonte diz `Indeterminada` (ou
+proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. `FIM` fica vazio quando a fonte diz `Indeterminada` (ou
 `Indeterminado`, em qualquer caixa), e qualquer célula com `-` fica vazia (na exportação real,
 `CLASSE`). As células são separadas só por tabulação (aspas são texto literal). Cabeçalho com
 coluna extra, linha de largura errada (inclusive mais larga que o cabeçalho), linha sem
 `CODIGO_DO_ATIVO` ou data malformada levantam `ValueError`, e coluna obrigatória ausente levanta
 `ContractError`; ambos removem o arquivo do cache. Espaços depois da última coluna são
-preenchimento, não dado.
+preenchimento, não dado; uma linha só de espaços entre os dados e `NOTAS:` falha de propósito (a fonte
+não preenche), e um código com aspas também. A checagem de largura roda depois da leitura do pandas, para que coluna ausente continue
+`ContractError`.
 
 ```python
 from opendata_debenturescombr import read_conversions_swaps
@@ -487,7 +489,7 @@ o diário é uma exportação de texto, um ativo por chamada. Uma resposta "Não
 Lê o histórico de inadimplências (`Inadimplências`) de um intervalo. A página lista uma data e,
 abaixo, cada ativo inadimplente nela; a data é repetida em cada linha. Colunas: `INFERIDO_DATA`
 (`date`; a fonte não rotula a coluna), `ATIVO` (`EMISSOR - CÓDIGO`), `MOTIVO` e
-`INFERIDO_CODIGO_DO_ATIVO`, seguidas de `url` e `updated_at`. A maior parte do histórico está em
+`INFERIDO_CODIGO_DO_ATIVO`, seguidas de `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. A maior parte do histórico está em
 ativos já excluídos, por isso `bool_include_excluded` vale `True` por padrão.
 O filtro de data atua sobre a data da linha de inadimplência (medido ao vivo, 2026-12-23); o código do ativo é comparado sem distinguir maiúsculas, e `dt_fim` anterior a `dt_ini` levanta `ValueError` antes de qualquer download (a fonte o responderia como "sem resultado").
 
@@ -503,7 +505,7 @@ df_inadimplencias = read_defaults(dt_start=date(2000, 1, 1), dt_end=date(2026, 1
 
 Lê o histórico de repactuações (`Repactuações`) de um intervalo. Colunas: `DATA_DE_REPACTUACAO`
 (`date`), `ATIVO`, `DELIBERACAO` (texto como `RCA - 13/01/2000`) e `INFERIDO_CODIGO_DO_ATIVO`,
-seguidas de `url` e `updated_at`.
+seguidas de `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`.
 
 Limite conhecido: a página aceita um filtro `evento` (`AGD`/`AGE`/`RCA`), mas nenhuma combinação
 que funcione foi encontrada (com ativo vazio não retorna linhas, e sem intervalo de datas a
@@ -513,7 +515,7 @@ página recusa a consulta). O filtro não é exposto; filtre `DELIBERACAO` no re
 
 Lê o diário (`Diário`) de um ativo: uma linha por entrada `Data` / `Texto`, com `ATIVO`, `SERIE`,
 `SITUACAO` e `CRITERIO_DE_CALCULO` repetidos, `DATA` (`date`) e `TEXTO` (texto livre), seguidos de
-`url` e `updated_at`. Não usa o cache diário, que recusa arquivos vazios.
+`url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. Não usa o cache diário, que recusa arquivos vazios.
 
 ### `URL_DEFAULTS`, `URL_RENEGOTIATIONS`, `URL_DAILY_JOURNAL`
 
