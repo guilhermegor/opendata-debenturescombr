@@ -18,6 +18,10 @@ Evidence for the columns, from the files measured on 2026-12-21:
   rows below, the issuer is a different column, so it names the participant that serves them.
 - The instituições depositárias export opens with a run of asset rows before any name line;
   those rows have no participant and keep ``INFERIDO_PARTICIPANTE`` empty rather than guess.
+  Even then the export must hold at least one participant block, or it is refused.
+
+The first non-blank line is the report title and must be a name line that opens with the title
+the reader expects (:func:`parse_participants`); a page that is not an export fails there.
 """
 
 from __future__ import annotations
@@ -40,6 +44,7 @@ class _State(metaclass=TypeChecker):
     bool_has_assets: bool = False
     bool_expect_header: bool = False
     bool_orphans: bool = False
+    bool_need_block: bool = False
     bool_title_seen: bool = False
     list_rows: list[dict[str, str | None]] = field(default_factory=list)
 
@@ -98,6 +103,28 @@ def _kind(str_line: str) -> str:
 
 
 @type_checker
+def _check_contact_labels(list_parts: list[tuple[str, str, str]]) -> None:
+    """Refuse a contact line whose labels are not ``Contato:`` then ``Telefone:``.
+
+    Parameters
+    ----------
+    list_parts : list of tuple
+        Each cell of the contact line split at its first colon (label, separator, value).
+
+    Raises
+    ------
+    ValueError
+        On an unknown or duplicated label, or on a cell with no colon.
+    """
+    tuple_found = tuple((upper_snake(str_label), str_sep) for str_label, str_sep, _ in list_parts)
+    if tuple_found != tuple((str_col, ":") for str_col in TUPLE_CONTACT_COLUMNS):
+        raise ValueError(
+            f"unknown contact label(s), duplicate or unlabelled contact line in the participant "
+            f"export: {list_parts}"
+        )
+
+
+@type_checker
 def _parse_contact(str_line: str) -> dict[str, str | None]:
     r"""Read a contact line into ``{LABEL: value}`` with the labels the file carries.
 
@@ -114,17 +141,12 @@ def _parse_contact(str_line: str) -> dict[str, str | None]:
     Raises
     ------
     ValueError
-        When the line carries a label other than the known ones: the layout changed and the
-        read must not guess.
+        When the labels are not exactly the known ones, once each and in order, each followed
+        by a colon: the layout changed and the read must not guess.
     """
-    dict_fields: dict[str, str | None] = {
-        upper_snake(str_label): _clean(str_value)
-        for str_label, _, str_value in (_clean(c).partition(":") for c in str_line.split("\t"))
-    }
-    set_unknown = set(dict_fields) - set(TUPLE_CONTACT_COLUMNS)
-    if set_unknown:
-        raise ValueError(f"unknown contact label(s) in the participant export: {set_unknown}")
-    return dict_fields
+    list_parts = [_clean(str_cell).partition(":") for str_cell in str_line.split("\t")]
+    _check_contact_labels(list_parts)
+    return {upper_snake(str_label): _clean(str_value) for str_label, _, str_value in list_parts}
 
 
 @type_checker
@@ -185,6 +207,67 @@ def _check_pending_name(cls_state: _State) -> None:
 
 
 @type_checker
+def _check_header_done(cls_state: _State) -> None:
+    """Refuse to leave a block whose asset header never came.
+
+    Parameters
+    ----------
+    cls_state : _State
+        The parser state.
+
+    Raises
+    ------
+    ValueError
+        When the last contact line is still waiting for its ``Emissores / Ativos / Situação``
+        row: a new name line came first, or the download was cut.
+    """
+    if cls_state.bool_expect_header:
+        raise ValueError("participant export: block without its asset header")
+
+
+@type_checker
+def _check_title(str_text: str, *, str_title: str) -> None:
+    """Refuse an export whose first non-blank line is not the expected report title.
+
+    Parameters
+    ----------
+    str_text : str
+        The decoded export.
+    str_title : str
+        The title the register opens with (accents, case and trailing text such as the
+        coordenadores timestamp are ignored).
+
+    Raises
+    ------
+    ValueError
+        When the first non-blank line is not a name line that starts with the title.
+    """
+    str_first = next((str_line for str_line in str_text.split("\n") if _clean(str_line)), "")
+    str_head = upper_snake(str_first)[: len(upper_snake(str_title))]
+    if (_kind(str_first), str_head) != ("name", upper_snake(str_title)):
+        raise ValueError(f"participant export: unexpected title line {str_first!r}")
+
+
+@type_checker
+def _check_assets_not_header(list_cells: list[str]) -> None:
+    """Refuse a header row where an asset row belongs.
+
+    Parameters
+    ----------
+    list_cells : list of str
+        The cleaned cells of the row.
+
+    Raises
+    ------
+    ValueError
+        When the row is the asset header: its block lost the name and contact lines, and the
+        assets below would go to the previous participant.
+    """
+    if tuple(map(upper_snake, list_cells)) == TUPLE_ASSET_COLUMNS:
+        raise ValueError("participant export: asset header outside a freshly opened block")
+
+
+@type_checker
 def _check_owner(cls_state: _State) -> None:
     """Refuse an asset row that no participant owns, unless the export allows leading ones.
 
@@ -211,12 +294,13 @@ def _on_name(cls_state: _State, *, str_line: str) -> None:
     Raises
     ------
     ValueError
-        When an earlier name line is still unclaimed.
+        When an earlier name line is still unclaimed, or the open block has no asset header yet.
     """
     if not cls_state.bool_title_seen:
         cls_state.bool_title_seen = True
         return
     _check_pending_name(cls_state)
+    _check_header_done(cls_state)
     cls_state.str_name = _clean(str_line)
 
 
@@ -242,6 +326,7 @@ def _on_contact(cls_state: _State, *, str_line: str) -> None:
     cls_state.dict_contact = _parse_contact(str_line)
     cls_state.bool_has_assets = False
     cls_state.bool_expect_header = True
+    cls_state.bool_need_block = False
 
 
 @type_checker
@@ -251,10 +336,11 @@ def _add_asset(cls_state: _State, *, list_cells: list[str]) -> None:
     Raises
     ------
     ValueError
-        When the row has no owner or follows a name line with no contact line.
+        When the row has no owner, follows a name line with no contact line, or is a header.
     """
     _check_owner(cls_state)
     _check_pending_name(cls_state)
+    _check_assets_not_header(list_cells)
     cls_state.bool_has_assets = True
     cls_state.list_rows.append(_row(cls_state, tuple_assets=tuple(list_cells)))
 
@@ -292,8 +378,29 @@ _DICT_HANDLERS = {
 
 
 @type_checker
+def _check_end(cls_state: _State) -> None:
+    """Refuse an export that ends inside a block, or that holds no block at all in orphan mode.
+
+    Parameters
+    ----------
+    cls_state : _State
+        The parser state.
+
+    Raises
+    ------
+    ValueError
+        When a name line is unclaimed, a header is awaited, or no participant block was found
+        though the export was allowed leading orphan rows.
+    """
+    _check_pending_name(cls_state)
+    _check_header_done(cls_state)
+    if cls_state.bool_need_block:
+        raise ValueError("participant export: no participant block, only unowned asset rows")
+
+
+@type_checker
 def parse_participants(
-    str_text: str, *, bool_orphans: bool = False
+    str_text: str, *, str_title: str, bool_orphans: bool = False
 ) -> list[dict[str, str | None]]:
     """Turn a participant export into one row per participant-asset pair.
 
@@ -304,9 +411,12 @@ def parse_participants(
     ----------
     str_text : str
         The decoded export.
+    str_title : str
+        The report title the export must open with; the title line itself is dropped.
     bool_orphans : bool, optional
         ``True`` lets asset rows that precede every contact line through, with an empty
-        participant (the instituições depositárias export); otherwise they raise.
+        participant (the instituições depositárias export), provided a block follows;
+        otherwise they raise.
 
     Returns
     -------
@@ -316,24 +426,30 @@ def parse_participants(
     Raises
     ------
     ValueError
-        When the block layout is broken, including a name line left unclaimed at the end.
+        When the title is not the expected one or the block layout is broken, including a name
+        line left unclaimed or a header never reached at the end.
     """
-    cls_state = _State(bool_orphans=bool_orphans)
+    _check_title(str_text, str_title=str_title)
+    cls_state = _State(bool_orphans=bool_orphans, bool_need_block=bool_orphans)
     for str_line in str_text.split("\n"):
         _DICT_HANDLERS[_kind(str_line)](cls_state, str_line=str_line)
-    _check_pending_name(cls_state)
+    _check_end(cls_state)
     _flush(cls_state)
     return cls_state.list_rows
 
 
 @type_checker
-def build_participants_frame(str_text: str, *, bool_orphans: bool = False) -> pd.DataFrame:
+def build_participants_frame(
+    str_text: str, *, str_title: str, bool_orphans: bool = False
+) -> pd.DataFrame:
     """Parse a participant export into a text-typed frame, one row per participant-asset pair.
 
     Parameters
     ----------
     str_text : str
         The decoded export.
+    str_title : str
+        The report title the export must open with; see :func:`parse_participants`.
     bool_orphans : bool, optional
         Allow leading asset rows with no participant; see :func:`parse_participants`.
 
@@ -343,7 +459,7 @@ def build_participants_frame(str_text: str, *, bool_orphans: bool = False) -> pd
         Columns ``TUPLE_PARTICIPANT_COLUMNS``, all nullable ``string``.
     """
     return pd.DataFrame(
-        parse_participants(str_text, bool_orphans=bool_orphans),
+        parse_participants(str_text, str_title=str_title, bool_orphans=bool_orphans),
         columns=list(TUPLE_PARTICIPANT_COLUMNS),
         dtype="string",
     )
