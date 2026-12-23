@@ -35,10 +35,8 @@ def _column_name(str_label: str) -> str:
 
 @type_checker
 def _has_stray_data(list_cells: list[str]) -> bool:
-    """Return whether a row has no asset code or holds data past the last pinned column."""
-    return not list_cells[0].strip() or any(
-        str_cell.strip() for str_cell in list_cells[_INT_WIDTH:]
-    )
+    """Return whether a row holds data past the last pinned column."""
+    return any(str_cell.strip() for str_cell in list_cells[_INT_WIDTH:])
 
 
 @type_checker
@@ -73,18 +71,40 @@ def require_row_width(bytes_body: bytes, *, str_encoding: str) -> None:
     Raises
     ------
     ValueError
-        When a data row has no asset code, fewer cells than the pinned columns, more cells than
-        the header line, or data past its last pinned column. Lines that are empty or only
-        spaces are skipped; a line of tabs only is rejected.
+        When a data row has fewer cells than the pinned columns, more cells than the header
+        line, or data past its last pinned column. Empty lines are skipped; a line of spaces or
+        tabs only is a row, left to :func:`normalise_conversions_swaps` to reject.
     """
     list_lines = [bytes_line.decode(str_encoding) for bytes_line in bytes_body.splitlines()]
     int_header_cells = len(list_lines[0].split("\t"))
     if any(
         _is_misshapen(str_line, int_header_cells=int_header_cells)
         for str_line in list_lines[1:]
-        if str_line.strip(" ")
+        if str_line
     ):
         raise ValueError("SND conversions and swaps row of unexpected width")
+
+
+@type_checker
+def require_asset_code(series_code: pd.Series) -> None:
+    """Refuse a row whose asset code is missing after cleaning (blank, spaces or ``-``).
+
+    Parameters
+    ----------
+    series_code : pd.Series
+        The cleaned ``CODIGO_DO_ATIVO`` column.
+
+    Returns
+    -------
+    None
+
+    Raises
+    ------
+    ValueError
+        When any code is missing.
+    """
+    if series_code.isna().any():
+        raise ValueError("SND conversions and swaps row without an asset code")
 
 
 @type_checker
@@ -106,8 +126,9 @@ def normalise_conversions_swaps(df_raw: pd.DataFrame) -> pd.DataFrame:
     Raises
     ------
     ValueError
-        When the header carries a column the contract does not pin, or a date cell holds text
-        of another shape (the layout changed).
+        When the header carries a column the contract does not pin, a row has no asset code
+        (blank, spaces only or the ``-`` placeholder), or a date cell holds text of another
+        shape (the layout changed).
     """
     df_named = df_raw.loc[:, ~df_raw.columns.str.startswith("Unnamed")]
     if tuple(df_named.columns) != CONTRACT_CONVERSIONS_SWAPS.tuple_required:
@@ -115,6 +136,7 @@ def normalise_conversions_swaps(df_raw: pd.DataFrame) -> pd.DataFrame:
     df_text = pd.DataFrame(
         {_column_name(str_col): _clean_text(df_named[str_col]) for str_col in df_named.columns}
     )
+    require_asset_code(df_text["CODIGO_DO_ATIVO"])
     df_text["FIM"] = df_text["FIM"].mask(df_text["FIM"].str.lower().isin(SET_OPEN_ENDED), pd.NA)
     df_text["INICIO"] = _to_date(df_text["INICIO"])
     df_text["FIM"] = _to_date(df_text["FIM"])

@@ -343,10 +343,15 @@ def test_read_conversions_swaps_keeps_a_stray_quote_inside_its_cell(tmp_path: Pa
     assert df_out["NOME_DA_EMPRESA"].tolist() == ['EMP "X', "EMP"]
 
 
-def test_read_conversions_swaps_rejects_a_tab_only_line(tmp_path: Path) -> None:
-    """A row with no asset code raises instead of skipping the width check."""
-    with pytest.raises(ValueError, match="unexpected width"):
-        _read_text(_STR_HEAD + "\t\t\t\t\t\t\r\n", path_cache=tmp_path)
+@pytest.mark.parametrize(
+    "str_line", ["\t\t\t\t\t\t", "   ", "-\tEMP\t01/11/2002\t\t-\tx\tRegistrado"]
+)
+def test_read_conversions_swaps_rejects_a_row_without_an_asset_code(
+    *, tmp_path: Path, str_line: str
+) -> None:
+    """Tab-only, spaces-only and ``-`` code rows are rejected and the cache is evicted."""
+    with pytest.raises(ValueError, match="SND conversions and swaps row"):
+        _read_text(_STR_HEAD + str_line + "\r\n", path_cache=tmp_path)
     assert not list(tmp_path.glob("*.txt"))
 
 
