@@ -185,10 +185,10 @@ def read_placement_commission(
     ------
     ValueError
         When the export has no header row, ends mid-line (cut off) or a typed column holds text
-        of another shape, or holds data under an unnamed column; a refused export is deleted from
-        the daily cache so a retry downloads
-        it again. A header-only export returns an empty typed frame and logs a warning; it is
-        cached like any other, so pass ``bool_use_cache=False`` to download again.
+        of another shape or the file holds data under an unnamed column; a refused export is
+        deleted from the daily cache so a retry downloads it again. A header-only export returns
+        an empty typed frame and logs a warning; it is cached like any other, so pass
+        ``bool_use_cache=False`` to download again.
     """
     return _read_export(
         str_url=URL_PLACEMENT_COMMISSION,
@@ -242,10 +242,10 @@ def read_placement_destination(
     ------
     ValueError
         When the export has no header row, ends mid-line (cut off) or a typed column holds text
-        of another shape, or holds data under an unnamed column; a refused export is deleted from
-        the daily cache so a retry downloads
-        it again. A header-only export returns an empty typed frame and logs a warning; it is
-        cached like any other, so pass ``bool_use_cache=False`` to download again.
+        of another shape or the file holds data under an unnamed column; a refused export is
+        deleted from the daily cache so a retry downloads it again. A header-only export returns
+        an empty typed frame and logs a warning; it is cached like any other, so pass
+        ``bool_use_cache=False`` to download again.
     """
     return _read_export(
         str_url=URL_PLACEMENT_DESTINATION,
@@ -294,9 +294,10 @@ def read_distribution_programs(
     ------
     ValueError
         When the export has no header row, ends mid-line (cut off) or the volume holds text of
-        another shape; a refused export is deleted from the daily cache. A header-only export
-        returns an empty typed frame and logs a warning; it is cached like any other, so pass
-        ``bool_use_cache=False`` to download again.
+        another shape, or the file holds data under an unnamed column; a refused export is deleted
+        from the daily cache. A header-only export returns an empty typed frame and logs a
+        warning; it is cached like any other, so pass ``bool_use_cache=False`` to download
+        again.
     """
     return _read_export(
         str_url=URL_DISTRIBUTION_PROGRAMS,
