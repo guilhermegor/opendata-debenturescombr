@@ -48,7 +48,7 @@ URL_INSTITUICOES_DEPOSITARIAS = _URL_BASE + "instituicoesdepositarias_e.asp"
 
 _STR_TITLE_AGENTES_FIDUCIARIOS = "Relação de Agentes Fiduciários"
 _STR_TITLE_BANCOS_MANDATARIOS = "Relação de Bancos Mandatários"
-_STR_TITLE_COORDENADORES = "Relação de Coordenadores - Gerado em"
+_STR_TITLE_COORDENADORES = "Relação de Coordenadores"
 _STR_TITLE_INSTITUICOES_DEPOSITARIAS = "Relação de Instituições Depositárias"
 
 

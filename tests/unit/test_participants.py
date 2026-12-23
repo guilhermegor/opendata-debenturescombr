@@ -196,8 +196,10 @@ def test_instituicoes_leading_assets_have_no_participant(tmp_path: Path) -> None
         str_name="instituicoesdepositarias_e.txt",
         tmp_path=tmp_path,
     )
-    assert df_inst["INFERIDO_PARTICIPANTE"].isna().sum() == len(df_inst) - 2
-    assert df_inst["INFERIDO_PARTICIPANTE"].iloc[-1] == "SEM INSTITUIÇÃO DEPOSITÁRIA"
+    series_owner = df_inst["INFERIDO_PARTICIPANTE"]
+    assert (
+        series_owner.tolist() == [pd.NA] * (len(df_inst) - 2) + ["SEM INSTITUIÇÃO DEPOSITÁRIA"] * 2
+    )
 
 
 def test_parse_participant_without_assets_yields_one_row() -> None:
@@ -373,11 +375,12 @@ def _cached(tmp_path: Path) -> list[Path]:
     [
         "Relação de Agentes Fiduciários\r\nNOME\r\nContato:c\tTele".encode("latin-1"),
         b"<html>erro</html>\r\n",
+        "Relação de Agentes Fiduciários\r\n".encode("latin-1"),
         "Relação de Agentes Fiduciários\r\nA\r\nContato:c\tTelefone:t\r\nX\tY\tZ\tW\r\n".encode(
             "latin-1"
         ),
     ],
-    ids=["cut_off", "html_page", "bad_layout"],
+    ids=["cut_off", "html_page", "title_only", "bad_layout"],
 )
 def test_refused_export_raises_and_is_evicted(*, tmp_path: Path, bytes_body: bytes) -> None:
     """A cut-off, row-less or malformed export raises and leaves nothing in the cache."""
@@ -498,3 +501,14 @@ def test_parse_orphans_then_a_block_still_reads() -> None:
     """The orphan opt-in keeps working when a block follows the unowned rows."""
     list_rows = _parse(f"Título\r\nAAA\tAAA11\tX\r\n{STR_BLOCK}", bool_orphans=True)
     assert [d["INFERIDO_PARTICIPANTE"] for d in list_rows] == [None, "A"]
+
+
+def test_title_only_export_raises_no_participant_row(tmp_path: Path) -> None:
+    """A valid title with no block is refused by the empty-frame check, not the title check."""
+    bytes_body = "Relação de Agentes Fiduciários\r\n".encode("latin-1")
+    with pytest.raises(ValueError, match="holds no participant row"):
+        read_agentes_fiduciarios(
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_write_bytes, bytes_body=bytes_body),
+        )
