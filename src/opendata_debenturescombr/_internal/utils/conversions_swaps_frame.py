@@ -2,7 +2,8 @@
 
 Columns are renamed from the source label to UPPER_SNAKE; the two date labels carry a format
 hint (``Inicio (dd/mm/aaaa)``) that is dropped from the name. ``Inicio`` is ``dd/mm/yyyy``;
-``Fim`` is that or the literal ``Indeterminada`` (open-ended), which is missing, as are blank
+``Fim`` is that or the literal ``Indeterminada`` / ``Indeterminado`` in any letter case
+(open-ended), which is missing, as are blank
 cells and the ``-`` placeholder (any column; ``Classe`` in the live export).
 """
 
@@ -22,7 +23,7 @@ from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
 _DICT_LABELS = {"Inicio (dd/mm/aaaa)": "INICIO", "Fim (dd/mm/aaaa)": "FIM"}
-STR_OPEN_ENDED = "Indeterminada"
+SET_OPEN_ENDED = frozenset({"indeterminada", "indeterminado"})
 _INT_WIDTH = len(CONTRACT_CONVERSIONS_SWAPS.tuple_required)
 
 
@@ -33,15 +34,28 @@ def _column_name(str_label: str) -> str:
 
 
 @type_checker
-def _is_misshapen(str_line: str) -> bool:
-    """Return whether a row is shorter than the header or holds data past its last column."""
+def _has_stray_data(list_cells: list[str]) -> bool:
+    """Return whether a row holds data past the last pinned column."""
+    return any(str_cell.strip() for str_cell in list_cells[_INT_WIDTH:])
+
+
+@type_checker
+def _is_misshapen(str_line: str, *, int_header_cells: int) -> bool:
+    """Return whether a row is shorter or wider than the header, or holds stray data."""
     list_cells = str_line.split("\t")
-    return len(list_cells) < _INT_WIDTH or any(list_cells[_INT_WIDTH:])
+    if not _INT_WIDTH <= len(list_cells) <= int_header_cells:
+        return True
+    return _has_stray_data(list_cells)
 
 
 @type_checker
 def require_row_width(bytes_body: bytes, *, str_encoding: str) -> None:
-    """Refuse a data row of the wrong width (pandas would pad it or drop the extra cell).
+    """Refuse a data row of the wrong width (pandas would pad it, shift it or drop a cell).
+
+    Cells are split on raw tabs, matching the reader's ``csv.QUOTE_NONE``. A row may be as wide
+    as the header line (which carries a trailing tab in the live export) but no wider, so a
+    trailing tab moved from the header into the rows is caught; blank padding after the last
+    column is ignored.
 
     Parameters
     ----------
@@ -57,11 +71,41 @@ def require_row_width(bytes_body: bytes, *, str_encoding: str) -> None:
     Raises
     ------
     ValueError
-        When a non-blank data row has fewer cells than the header or data past its last column.
+        When a data row has fewer cells than the pinned columns, more cells than the header
+        line, or data past its last pinned column. Empty lines are skipped; a line of spaces only
+        is a one-cell row and fails here, while a tab-only line of acceptable width passes and is
+        rejected for its missing asset code by :func:`require_asset_code`.
     """
-    list_lines = [bytes_line.decode(str_encoding) for bytes_line in bytes_body.splitlines()[1:]]
-    if any(_is_misshapen(str_line) for str_line in list_lines if str_line.strip()):
+    list_lines = [bytes_line.decode(str_encoding) for bytes_line in bytes_body.splitlines()]
+    int_header_cells = len(list_lines[0].split("\t"))
+    if any(
+        _is_misshapen(str_line, int_header_cells=int_header_cells)
+        for str_line in list_lines[1:]
+        if str_line
+    ):
         raise ValueError("SND conversions and swaps row of unexpected width")
+
+
+@type_checker
+def require_asset_code(series_code: pd.Series) -> None:
+    """Refuse a row whose asset code is missing after cleaning (blank, spaces or ``-``).
+
+    Parameters
+    ----------
+    series_code : pd.Series
+        The cleaned ``CODIGO_DO_ATIVO`` column.
+
+    Returns
+    -------
+    None
+
+    Raises
+    ------
+    ValueError
+        When any code is missing.
+    """
+    if series_code.isna().any():
+        raise ValueError("SND conversions and swaps row without an asset code")
 
 
 @type_checker
@@ -83,8 +127,9 @@ def normalise_conversions_swaps(df_raw: pd.DataFrame) -> pd.DataFrame:
     Raises
     ------
     ValueError
-        When the header carries a column the contract does not pin, or a date cell holds text
-        of another shape (the layout changed).
+        When the header carries a column the contract does not pin, a row has no asset code
+        (blank, spaces only or the ``-`` placeholder), or a date cell holds text of another
+        shape (the layout changed).
     """
     df_named = df_raw.loc[:, ~df_raw.columns.str.startswith("Unnamed")]
     if tuple(df_named.columns) != CONTRACT_CONVERSIONS_SWAPS.tuple_required:
@@ -92,7 +137,8 @@ def normalise_conversions_swaps(df_raw: pd.DataFrame) -> pd.DataFrame:
     df_text = pd.DataFrame(
         {_column_name(str_col): _clean_text(df_named[str_col]) for str_col in df_named.columns}
     )
-    df_text["FIM"] = df_text["FIM"].mask(df_text["FIM"] == STR_OPEN_ENDED, pd.NA)
+    require_asset_code(df_text["CODIGO_DO_ATIVO"])
+    df_text["FIM"] = df_text["FIM"].mask(df_text["FIM"].str.lower().isin(SET_OPEN_ENDED), pd.NA)
     df_text["INICIO"] = _to_date(df_text["INICIO"])
     df_text["FIM"] = _to_date(df_text["FIM"])
     return df_text
