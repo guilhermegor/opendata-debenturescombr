@@ -351,12 +351,19 @@ Lê o prazo médio das debêntures do SND (exportação "Prazo Médio" de
 Baixa a exportação do dia (com cache diário por conjunto de filtros), descarta o preâmbulo de
 texto livre, valida as 15 colunas da fonte e devolve uma linha por ativo. `bool_excluded=True`
 lê só os ativos excluídos, `False` só os registrados e `None` não filtra; as datas filtram a
-**data de emissão** (a opção `r` da fonte, registro na CVM, não é exposta). Sem filtro a
-exportação traz o cadastro inteiro (cerca de 10 mil ativos, registrados e excluídos). As colunas
+**data de emissão** (a opção `r` da fonte, registro na CVM, não é exposta). Uma data sozinha
+funciona: só `dt_issue_start` mantém as emissões a partir dela, só `dt_issue_end` as até ela
+(medido ao vivo em 2026-12-23: 677 linhas desde 2026-01-01 e 1.086 até 1999-12-31, nenhuma fora
+do limite). `dt_issue_start` depois de `dt_issue_end` levanta `ValueError` antes de qualquer
+download. Sem filtro a exportação traz o cadastro inteiro (cerca de 10 mil ativos, registrados e
+excluídos); zero linhas sem filtro algum é fonte quebrada: levanta `ValueError` e a exportação é
+removida do cache. As colunas
 seguem os rótulos da fonte em UPPER_SNAKE (`EMISSOR`, `ATIVO`, `DATA_DE_VENCIMENTO`,
 `PRAZO_EM_ANOS_DE_VENCIMENTO`, ...): datas como `date`, prazos em anos como `Decimal`; `-` e
 `Indeterminada` (debênture perpétua, sem vencimento) viram nulo, e qualquer outro texto fora do
-formato de data levanta `ValueError`. Seguem as colunas de proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. Uma
+formato de data levanta `ValueError`; `Indeterminada` só é aceita em `DATA_DE_VENCIMENTO`, e em
+qualquer outra coluna de data é erro. Vencimento perpétuo e vencimento desconhecido (`-` ou vazio)
+viram o mesmo nulo, por desenho. Seguem as colunas de proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. Uma
 exportação cortada ou rejeitada é removida do cache. As duas médias do preâmbulo não são
 devolvidas: a média simples dos prazos das linhas (29,5 anos em 2026-12-22) não reproduz o 6,8 da
 fonte.

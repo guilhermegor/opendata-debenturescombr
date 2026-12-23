@@ -259,14 +259,140 @@ def test_read_average_term_evicts_an_export_with_a_malformed_date(tmp_path: Path
 
 
 def test_read_average_term_types_the_columns_of_a_header_only_export(tmp_path: Path) -> None:
-    """A header-only export is no error: zero rows, the dtypes of the populated frame."""
+    """A header-only filtered export is no error: zero rows, the dtypes of the populated frame.
+
+    The unfiltered export is the whole registry, so there a header-only body is refused (#47).
+    """
     bytes_full = PATH_FIXTURE.read_bytes()
     bytes_header = b"".join(bytes_full.splitlines(keepends=True)[:7])
     df_full = _read_bytes(bytes_full, path_cache_dir=tmp_path / "full", list_urls=[])
-    df_empty = _read_bytes(bytes_header, path_cache_dir=tmp_path / "empty", list_urls=[])
+    df_empty = read_average_term(
+        bool_excluded=True,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path / "empty",
+        fn_download=partial(_record_and_serve, bytes_export=bytes_header, list_urls=[]),
+    )
     assert (len(df_empty), df_empty.dtypes.to_dict()) == (0, df_full.dtypes.to_dict())
 
 
 def test_read_average_term_types_the_issue_date(df_term: pd.DataFrame) -> None:
     """The issue date is a ``date``, so a mistyped parser key cannot leave it as text."""
     assert isinstance(df_term["DATA_DE_EMISSAO"].iloc[0], date)
+
+
+def _empty_export() -> bytes:
+    """Return the fixture cut down to its preamble and header (no data rows)."""
+    return b"".join(PATH_FIXTURE.read_bytes().splitlines(keepends=True)[:7])
+
+
+def _read_recording(tmp_path: Path, **dict_filter: bool | date) -> list[str]:
+    """Read the fixture with ``dict_filter`` and return the URLs requested."""
+    list_urls: list[str] = []
+    read_average_term(
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(
+            _record_and_serve, bytes_export=PATH_FIXTURE.read_bytes(), list_urls=list_urls
+        ),
+        **dict_filter,
+    )
+    return list_urls
+
+
+def test_read_average_term_rejects_an_empty_unfiltered_export_and_evicts_it(
+    tmp_path: Path,
+) -> None:
+    """Zero rows without any filter means a broken source: raise and leave nothing cached."""
+    with pytest.raises(ValueError, match="no rows"):
+        _read_bytes(_empty_export(), path_cache_dir=tmp_path, list_urls=[])
+    assert not list(tmp_path.glob("*.txt"))
+
+
+@pytest.mark.parametrize(
+    "dict_filter",
+    [
+        {"bool_excluded": False},
+        {"bool_excluded": True},
+        {"dt_issue_start": date(2026, 1, 1)},
+        {"dt_issue_end": date(1999, 12, 31)},
+    ],
+)
+def test_read_average_term_accepts_an_empty_filtered_export(
+    tmp_path: Path, *, dict_filter: dict[str, bool | date]
+) -> None:
+    """A filter can legitimately match nothing: zero rows are not an error there."""
+    df_empty = read_average_term(
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_record_and_serve, bytes_export=_empty_export(), list_urls=[]),
+        **dict_filter,
+    )
+    assert len(df_empty) == 0
+
+
+def test_read_average_term_rejects_a_reversed_range_before_any_download(tmp_path: Path) -> None:
+    """A start after the end raises before the download seam is touched."""
+    list_urls: list[str] = []
+    with pytest.raises(ValueError, match="after dt_issue_end"):
+        read_average_term(
+            dt_issue_start=date(2026, 2, 1),
+            dt_issue_end=date(2026, 1, 1),
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(
+                _record_and_serve, bytes_export=PATH_FIXTURE.read_bytes(), list_urls=list_urls
+            ),
+        )
+    assert list_urls == []
+
+
+def test_read_average_term_accepts_a_one_day_range(tmp_path: Path) -> None:
+    """Equal start and end is a valid single-day range."""
+    list_urls = _read_recording(
+        tmp_path, dt_issue_start=date(2026, 1, 5), dt_issue_end=date(2026, 1, 5)
+    )
+    assert "&dt_ini=05%2F01%2F2026&dt_fim=05%2F01%2F2026&" in list_urls[0]
+
+
+def test_read_average_term_rejects_indeterminada_outside_the_maturity_column(
+    tmp_path: Path,
+) -> None:
+    """``Indeterminada`` is excused only in the maturity date, not in the issue date."""
+    str_issue = _fixture_lines()[1][3]
+    bytes_export = PATH_FIXTURE.read_bytes().replace(
+        f"\t{str_issue}\t".encode(), b"\tIndeterminada\t", 1
+    )
+    with pytest.raises(ValueError, match="Indeterminada"):
+        _read_bytes(bytes_export, path_cache_dir=tmp_path, list_urls=[])
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_average_term_end_date_alone_reaches_the_url(tmp_path: Path) -> None:
+    """An end date with no start fills only ``dt_fim``."""
+    list_urls = _read_recording(tmp_path, dt_issue_end=date(1999, 12, 31))
+    assert "&dt_ini=&dt_fim=31%2F12%2F1999&" in list_urls[0]
+
+
+def test_read_average_term_excluded_false_reaches_the_url(tmp_path: Path) -> None:
+    """``bool_excluded=False`` asks for the registered assets only (``Op_exc=False``)."""
+    assert _read_recording(tmp_path, bool_excluded=False)[0].endswith("&Op_exc=False")
+
+
+def test_read_average_term_caches_one_file_per_filter_set(tmp_path: Path) -> None:
+    """Different filters never share a cache file; the same filter set downloads once."""
+    list_urls = [
+        *_read_recording(tmp_path),
+        *_read_recording(tmp_path, bool_excluded=False),
+        *_read_recording(tmp_path, bool_excluded=True),
+        *_read_recording(tmp_path),
+    ]
+    assert (len(list_urls), len(list(tmp_path.glob("*.txt")))) == (3, 3)
+
+
+@pytest.mark.parametrize("str_column", ["DATA_DE_REGISTRO_CVM", "DATA_DA_1A_REPACTUACAO"])
+def test_read_average_term_types_the_other_dates(
+    *, df_term: pd.DataFrame, str_column: str
+) -> None:
+    """The registration and renegotiation dates parse to ``date`` when present."""
+    ser_present = df_term[str_column].dropna()
+    assert (len(ser_present) > 0, {type(obj) for obj in ser_present}) == (True, {date})
