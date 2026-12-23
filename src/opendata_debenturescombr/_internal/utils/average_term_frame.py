@@ -47,15 +47,22 @@ def normalise_average_term(df_raw: pd.DataFrame) -> pd.DataFrame:
     -------
     pd.DataFrame
         Dates as ``date``, terms in years as ``Decimal``, every other column as stripped
-        text; missing cells are ``NA``.
+        text; missing cells are ``NA``. Built column by column because ``DataFrame.apply``
+        returns a zero-row frame unchanged, which would leave a header-only export as raw text.
 
     Raises
     ------
     ValueError
         When a date or term cell holds text of another shape (the layout changed).
     """
-    df_text = df_raw.rename(columns=upper_snake).apply(_clean_text)
-    return df_text.apply(lambda ser_col: _DICT_PARSERS.get(str(ser_col.name), _keep)(ser_col))
+    df_named = df_raw.rename(columns=upper_snake)
+    return pd.DataFrame(
+        {
+            str_col: _DICT_PARSERS.get(str(str_col), _keep)(_clean_text(df_named[str_col]))
+            for str_col in df_named.columns
+        },
+        index=df_named.index,
+    )
 
 
 @type_checker
