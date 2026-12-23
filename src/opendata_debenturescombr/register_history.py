@@ -96,8 +96,11 @@ def _stamp(
 
 @type_checker
 def _require_range(*, dt_start: date, dt_end: date) -> None:
-    """Refuse a reversed range before any download (the source answers it as "no result")."""
-    if dt_end < dt_start:
+    """Refuse a reversed range before any download (the source answers it as "no result").
+
+    Both bounds are compared as calendar days, so a ``date`` and a ``datetime`` can be mixed.
+    """
+    if _as_date(dt_end) < _as_date(dt_start):
         raise ValueError(f"dt_end {dt_end} precedes dt_start {dt_start}")
 
 
@@ -391,7 +394,8 @@ def read_daily_journal(
         When ``str_asset_code`` is empty or not alphanumeric, the export layout differs from
         the pinned contract, or the export holds a second asset block. A free-text line that
         starts with ``Data`` or ``Ativo`` followed by a colon and a tab is indistinguishable from
-        a header, so such an export raises too.
+        a header, so such an export may raise, and a complete quoted ``Data``/``Texto`` pair
+        inside the free text may be split into an extra entry.
     """
     _check_asset_code(str_asset_code, bool_allow_empty=False)
     str_query = urlencode({"op_exc": "", "emissor": "", "ativo": str_asset_code})

@@ -196,9 +196,11 @@ def _parse_markup(bytes_page: bytes, *, cls_contract: FileContract) -> list[list
 
 @type_checker
 def _parse_table(bytes_page: bytes, *, cls_contract: FileContract) -> list[list[str]]:
-    """Return the body rows of a result page; none for a blank body or the no-result notice."""
-    if not bytes_page.strip():
-        return []
+    """Return the body rows of a result page; none only for the no-result notice.
+
+    A blank body is not an answer the source gives (a truncated response looks the same), so it
+    raises like any page without the pinned header.
+    """
     return _parse_markup(bytes_page, cls_contract=cls_contract)
 
 
