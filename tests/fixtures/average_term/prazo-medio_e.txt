@@ -1,0 +1,17 @@
+Prazo Médio - gerado em 21/12/2026 07:18:28
+
+		Prazo Médio
+	Repactuação como Vencimento	6,6
+	Apenas Vencimento	6,8
+
+Emissor	Ativo	Data de Registro CVM	Data de Emissão	Data da 1ª Repactuação	Data de Vencimento	Prazo (em anos) de Vencimento	Prazo (em anos) de Repactuação	Sit	Tipo de Remuneração	Tipo de Correção	Forma	Classe	Garantia	Ramo
+GRUPO CASAS BAHIA S.A	BHIAD1    	22/12/2025	22/12/2025	-	15/01/2026	0,1	-	Reg.	DI	Integrante de Juros	Escritural	Não Conversível	Real	Comércio Varejista
+GAFISA S/A	GFSAA6    	06/11/2020	21/10/2020	-	16/11/2020	0,1	-	Exc.	DI	Integrante de Juros	Escritural	-	Quirografária	Construção Civil
+KANASTRA-2 COMPANHIA SECURITIZADORA DE CREDITOS FINANCEIROS	KANT11    	24/01/2025	15/01/2025	-	11/02/2025	0,1	-	Reg.	DI	Integrante de Juros	Escritural	Não Conversível	Quirografária	
+RAZUYA EMPREENDIMENTOS E PARTICIPACOES S.A	RAZY11    	30/04/2015	04/05/2015	-	03/06/2015	0,1	-	Exc.	DI	Integrante de Juros	Escritural	Não Conversível	Quirografária	Empr. e Part.
+TYPUS 43 EMPREENDIMENTOS IMOBILIARIOS S.A.	TYPS12    	14/11/2014	14/11/2014	-	30/12/2014	0,1	-	Exc.	DI	Integrante de Juros	Escritural	Não Conversível	Quirografária	Construção Civil
+COMPANHIA ESTADUAL DE GERACAO DE ENERGIA ELETRICA - CEEE-G	CGEE12    	30/01/2025	15/12/2024	-	07/03/2025	0,2	-	Reg.	DI	Integrante de Juros	Escritural	Não Conversível	Quirografária	
+ENGIE BRASIL ENERGIA SA	EGIEA7    	14/07/2026	15/07/2026	-	15/09/2026	0,2	-	Reg.	DI	Integrante de Juros	Escritural	Não Conversível	Quirografária	Energia Elétrica
+INTERLIGACAO ELETRICA DO MADEIRA S/A	IEMD11    	14/09/2011	15/09/2011	25/01/2012	15/09/2012	1,0	0,4	Exc.	DI	Integrante de Juros	Escritural	Não Conversível	Quirografária	Energia Elétrica
+BANCOCIDADE LEASING ARRENDAMENTO MERCANTIL S/A	BCAM14    	26/12/1996	01/11/1996	01/11/1999	Indeterminada	-	3,0	Exc.	ANBID	Correção Monetária	Nominativa	Não Conversível	Subordinada	Financeiro
+JOAO FORTES ENGENHARIA S/A	JFEN23    	-	15/08/2015	-	15/02/2018	2,5	-	Exc.	IPCA	Integrante de Juros	Escritural	Não Conversível	Real	Construção Civil

@@ -2,6 +2,7 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
+from .average_term import URL_AVERAGE_TERM, read_average_term
 from .characteristics import URL_CHARACTERISTICS, URL_CHARACTERISTICS_PRIVATE, read_characteristics
 from .event_unit_prices import URL_EVENT_UNIT_PRICES, read_event_unit_prices
 from .events_agenda import URL_EVENTS_AGENDA, read_events_agenda
@@ -38,6 +39,7 @@ except PackageNotFoundError:  # pragma: no cover - source tree without an instal
 __all__ = [
     "__version__",
     "read_agentes_fiduciarios",
+    "read_average_term",
     "read_bancos_mandatarios",
     "read_characteristics",
     "read_coordenadores",
@@ -52,6 +54,7 @@ __all__ = [
     "read_secondary_market",
     "read_stock_to_mature",
     "URL_AGENTES_FIDUCIARIOS",
+    "URL_AVERAGE_TERM",
     "URL_BANCOS_MANDATARIOS",
     "URL_CHARACTERISTICS",
     "URL_CHARACTERISTICS_PRIVATE",

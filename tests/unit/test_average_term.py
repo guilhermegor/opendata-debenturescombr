@@ -1,0 +1,272 @@
+"""Unit tests for the SND average-term reader (fixture-backed, no network)."""
+
+from datetime import date
+from decimal import Decimal
+from functools import partial
+from pathlib import Path
+import shutil
+
+import pandas as pd
+import pytest
+
+from opendata_debenturescombr._internal.config.contracts import (
+    CONTRACT_AVERAGE_TERM,
+    STR_FIRST_LABEL_AVERAGE_TERM,
+)
+from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
+from opendata_debenturescombr.average_term import URL_AVERAGE_TERM, read_average_term
+
+
+PATH_FIXTURE = Path(__file__).parent.parent / "fixtures" / "average_term" / "prazo-medio_e.txt"
+DT_DAY = date(2026, 12, 21)
+
+
+def _fixture_lines() -> list[list[str]]:
+    """Return the fixture's header and data rows, split on tabs (derived, not typed)."""
+    bytes_body = strip_preamble(
+        PATH_FIXTURE.read_bytes(), str_first_label=STR_FIRST_LABEL_AVERAGE_TERM
+    )
+    return [str_line.split("\t") for str_line in bytes_body.decode(STR_SND_ENCODING).splitlines()]
+
+
+def _fake_download(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Stand in for the HTTP seam by copying the trimmed real export.
+
+    Parameters
+    ----------
+    str_url : str
+        Ignored; the fixture is served whatever the URL.
+    path_dest : pathlib.Path
+        Where the cache layer wants the bytes.
+    int_timeout_s : int
+        Ignored.
+
+    Returns
+    -------
+    pathlib.Path
+        ``path_dest``, now holding the fixture.
+    """
+    shutil.copy(PATH_FIXTURE, path_dest)
+    return path_dest
+
+
+def _serve_no_header(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Serve an export that lacks the ``Emissor`` header row."""
+    path_dest.write_bytes(b"Nada\r\n")
+    return path_dest
+
+
+@pytest.fixture
+def df_term(tmp_path: Path) -> pd.DataFrame:
+    """Read the fixture through the public function.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Per-test cache directory.
+
+    Returns
+    -------
+    pd.DataFrame
+        The parsed average-term frame.
+    """
+    return read_average_term(
+        dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_fake_download
+    )
+
+
+def test_contract_matches_the_source_header() -> None:
+    """The pinned contract equals the header the real export carries (not hand-typed)."""
+    assert tuple(str_col.strip() for str_col in _fixture_lines()[0]) == (
+        CONTRACT_AVERAGE_TERM.tuple_required
+    )
+
+
+def test_read_average_term_keeps_one_row_per_asset(df_term: pd.DataFrame) -> None:
+    """One output row per data line of the export, codes in source order."""
+    assert df_term["ATIVO"].tolist() == [list_row[1].strip() for list_row in _fixture_lines()[1:]]
+
+
+def test_read_average_term_names_columns_after_the_source_labels(df_term: pd.DataFrame) -> None:
+    """Accents and the ordinal drop out, the words stay the source's."""
+    assert {"DATA_DA_1A_REPACTUACAO", "PRAZO_EM_ANOS_DE_VENCIMENTO"} <= set(df_term.columns)
+
+
+@pytest.mark.parametrize(
+    ("str_column", "type_expected"),
+    [
+        ("DATA_DE_VENCIMENTO", date),
+        ("PRAZO_EM_ANOS_DE_VENCIMENTO", Decimal),
+        ("EMISSOR", str),
+    ],
+)
+def test_read_average_term_types_the_cells(
+    df_term: pd.DataFrame, *, str_column: str, type_expected: type
+) -> None:
+    """Dates are ``date``, terms ``Decimal`` (never float), names stay text."""
+    assert isinstance(df_term[str_column].iloc[0], type_expected)
+
+
+def test_read_average_term_parses_the_decimal_comma(df_term: pd.DataFrame) -> None:
+    """The term of the last row is the exact decimal its cell writes."""
+    str_cell = _fixture_lines()[-1][6].strip()
+    assert df_term["PRAZO_EM_ANOS_DE_VENCIMENTO"].iloc[-1] == Decimal(str_cell.replace(",", "."))
+
+
+def test_read_average_term_turns_the_dash_placeholder_into_missing(df_term: pd.DataFrame) -> None:
+    """The first row has no renegotiation date: ``-`` is missing, not text."""
+    assert pd.isna(df_term["DATA_DA_1A_REPACTUACAO"].iloc[0])
+
+
+def test_read_average_term_stamps_the_url_with_the_filters(tmp_path: Path) -> None:
+    """The excluded flag and the dates reach the URL the provenance records."""
+    df_filtered = read_average_term(
+        bool_excluded=True,
+        dt_issue_start=date(2020, 1, 2),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_fake_download,
+    )
+    assert df_filtered["url"].iloc[0] == (
+        f"{URL_AVERAGE_TERM}?Ativo=&Emissor=&dataCVM=e&dt_ini=02%2F01%2F2020&dt_fim="
+        "&anoini=&anofim=&ComRepactuacao=&Op_exc=True"
+    )
+
+
+def _serve_other_text_in_a_date(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Serve the fixture with a non-date text where ``Indeterminada`` stood."""
+    path_dest.write_bytes(PATH_FIXTURE.read_bytes().replace(b"Indeterminada", b"Perpetua", 1))
+    return path_dest
+
+
+def test_read_average_term_reads_a_perpetual_maturity_as_missing(df_term: pd.DataFrame) -> None:
+    """``Indeterminada`` in the maturity column is missing, not a date that fails to parse."""
+    list_rows = _fixture_lines()[1:]
+    int_row = next(i for i, list_row in enumerate(list_rows) if list_row[5] == "Indeterminada")
+    assert pd.isna(df_term["DATA_DE_VENCIMENTO"].iloc[int_row])
+
+
+def test_read_average_term_reads_a_dash_registration_date_as_missing(
+    df_term: pd.DataFrame,
+) -> None:
+    """The source writes ``-`` when a debenture has no CVM registration date."""
+    list_rows = _fixture_lines()[1:]
+    int_row = next(i for i, list_row in enumerate(list_rows) if list_row[2] == "-")
+    assert pd.isna(df_term["DATA_DE_REGISTRO_CVM"].iloc[int_row])
+
+
+def test_read_average_term_rejects_other_text_in_a_date_column(tmp_path: Path) -> None:
+    """Only ``Indeterminada`` is excused; any other non-date text still raises."""
+    with pytest.raises(ValueError, match="Perpetua"):
+        read_average_term(
+            dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_serve_other_text_in_a_date
+        )
+
+
+def _serve_point_decimal(str_url: str, *, path_dest: Path, int_timeout_s: int = 0) -> Path:
+    """Serve the fixture with a decimal point where the first term had a comma."""
+    path_dest.write_bytes(PATH_FIXTURE.read_bytes().replace(b"\t0,1\t", b"\t0.1\t", 1))
+    return path_dest
+
+
+def test_read_average_term_parses_the_renegotiation_term(df_term: pd.DataFrame) -> None:
+    """The first renegotiation term in the fixture is the exact decimal its cell writes."""
+    list_rows = _fixture_lines()[1:]
+    int_row = next(i for i, list_row in enumerate(list_rows) if list_row[7] != "-")
+    str_cell = list_rows[int_row][7].strip()
+    assert df_term["PRAZO_EM_ANOS_DE_REPACTUACAO"].iloc[int_row] == Decimal(
+        str_cell.replace(",", ".")
+    )
+
+
+def test_read_average_term_rejects_a_decimal_point_term(tmp_path: Path) -> None:
+    """A term written ``0.1`` is a layout change: the strict comma parser raises, not ``01``."""
+    with pytest.raises(ValueError, match="decimal"):
+        read_average_term(
+            dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_serve_point_decimal
+        )
+
+
+def test_read_average_term_rejects_a_missing_header(tmp_path: Path) -> None:
+    """An export without the ``Emissor`` header row raises instead of guessing."""
+    with pytest.raises(ValueError, match="header row"):
+        read_average_term(
+            dt_reference=DT_DAY, path_cache_dir=tmp_path, fn_download=_serve_no_header
+        )
+
+
+def _record_and_serve(
+    str_url: str,
+    *,
+    path_dest: Path,
+    bytes_export: bytes,
+    list_urls: list[str],
+    int_timeout_s: int = 0,
+) -> Path:
+    """Record the requested URL and serve ``bytes_export``."""
+    list_urls.append(str_url)
+    path_dest.write_bytes(bytes_export)
+    return path_dest
+
+
+def _read_bytes(
+    bytes_export: bytes, *, path_cache_dir: Path, list_urls: list[str]
+) -> pd.DataFrame:
+    """Read ``bytes_export`` through the public function, recording the requested URLs."""
+    return read_average_term(
+        dt_reference=DT_DAY,
+        path_cache_dir=path_cache_dir,
+        fn_download=partial(_record_and_serve, bytes_export=bytes_export, list_urls=list_urls),
+    )
+
+
+def test_read_average_term_downloads_the_literal_url(tmp_path: Path) -> None:
+    """The unfiltered read asks for the report's own empty-parameter address."""
+    list_urls: list[str] = []
+    _read_bytes(PATH_FIXTURE.read_bytes(), path_cache_dir=tmp_path, list_urls=list_urls)
+    assert list_urls == [
+        "https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/"
+        "prazo-medio_e.asp?Ativo=&Emissor=&dataCVM=e&dt_ini=&dt_fim=&anoini=&anofim="
+        "&ComRepactuacao=&Op_exc=Nada"
+    ]
+
+
+def test_read_average_term_rejects_a_cut_off_export_and_evicts_it(tmp_path: Path) -> None:
+    """A last line without its line break raises, and the retry downloads again."""
+    with pytest.raises(ValueError, match="cut off"):
+        _read_bytes(
+            PATH_FIXTURE.read_bytes().rstrip(b"\r\n"), path_cache_dir=tmp_path, list_urls=[]
+        )
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_average_term_evicts_an_html_page_served_with_status_200(tmp_path: Path) -> None:
+    """An error page cached as the export is refused and removed."""
+    with pytest.raises(ValueError, match="header row"):
+        _read_bytes(b"<html>erro</html>\r\n", path_cache_dir=tmp_path, list_urls=[])
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_average_term_evicts_an_export_with_a_malformed_date(tmp_path: Path) -> None:
+    """A date of another shape raises and leaves nothing cached."""
+    with pytest.raises(ValueError, match="Perpetua"):
+        _read_bytes(
+            PATH_FIXTURE.read_bytes().replace(b"Indeterminada", b"Perpetua", 1),
+            path_cache_dir=tmp_path,
+            list_urls=[],
+        )
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_read_average_term_types_the_columns_of_a_header_only_export(tmp_path: Path) -> None:
+    """A header-only export is no error: zero rows, the dtypes of the populated frame."""
+    bytes_full = PATH_FIXTURE.read_bytes()
+    bytes_header = b"".join(bytes_full.splitlines(keepends=True)[:7])
+    df_full = _read_bytes(bytes_full, path_cache_dir=tmp_path / "full", list_urls=[])
+    df_empty = _read_bytes(bytes_header, path_cache_dir=tmp_path / "empty", list_urls=[])
+    assert (len(df_empty), df_empty.dtypes.to_dict()) == (0, df_full.dtypes.to_dict())
+
+
+def test_read_average_term_types_the_issue_date(df_term: pd.DataFrame) -> None:
+    """The issue date is a ``date``, so a mistyped parser key cannot leave it as text."""
+    assert isinstance(df_term["DATA_DE_EMISSAO"].iloc[0], date)
