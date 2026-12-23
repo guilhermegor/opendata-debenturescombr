@@ -157,3 +157,4 @@ def test_read_stock_by_asset_rejects_a_path_like_code_before_any_download(tmp_pa
             path_cache_dir=tmp_path,
             fn_download=mock_download,
         )
+    mock_download.assert_not_called()
