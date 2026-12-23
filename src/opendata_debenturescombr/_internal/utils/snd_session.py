@@ -8,10 +8,12 @@ carries the query. The URLs are package constants, never user input, so the SSRF
 
 from __future__ import annotations
 
+from http.client import HTTPException
 from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib import parse, request
 
+from opendata_debenturescombr._internal.utils.http_downloader import _read_complete
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -21,6 +23,28 @@ STR_BROWSER_USER_AGENT = (
 )
 _TIMEOUT_SECONDS = 30
 _BYTES_NO_RESULT = "Não existe resposta".encode("latin-1")
+
+
+@type_checker
+def _fetch(
+    *,
+    cls_opener: request.OpenerDirector,
+    cls_target: str | request.Request,
+    int_timeout_s: int,
+) -> bytes:
+    """Open one request and return its whole body.
+
+    Raises
+    ------
+    OSError
+        On a transport failure, a cut-short body (``IncompleteRead``) or one that differs from
+        its declared ``Content-Length``.
+    """
+    try:
+        with cls_opener.open(cls_target, timeout=int_timeout_s) as cls_response:  # noqa: S310
+            return _read_complete(cls_response, str_url=cls_response.url)
+    except HTTPException as cls_err:
+        raise OSError(f"Download cut short: {cls_err}") from cls_err
 
 
 @type_checker
@@ -59,20 +83,21 @@ def download_primed(
     Raises
     ------
     OSError
-        On a transport failure or an HTTP error status (``HTTPError`` is an ``OSError``).
+        On a transport failure, a download cut short of its ``Content-Length``, or an HTTP error
+        status (``HTTPError`` is an ``OSError``). The export answers 500 when the priming page
+        neither lists results nor says there are none, as it does for a range the source
+        rejects (a far-future one).
     """
     cls_opener = request.build_opener(request.HTTPCookieProcessor(CookieJar()))
     cls_opener.addheaders = [("User-Agent", STR_BROWSER_USER_AGENT)]
     cls_prime = request.Request(  # noqa: S310 -- constant https URL
         str_prime_url, data=parse.urlencode(dict_prime_form).encode(), method="POST"
     )
-    with cls_opener.open(cls_prime, timeout=int_timeout_s) as cls_primed:
-        bool_empty = _BYTES_NO_RESULT in cls_primed.read()
-    if bool_empty:
+    bytes_primed = _fetch(cls_opener=cls_opener, cls_target=cls_prime, int_timeout_s=int_timeout_s)
+    if _BYTES_NO_RESULT in bytes_primed:
         bytes_body = bytes_if_empty
     else:
-        with cls_opener.open(str_url, timeout=int_timeout_s) as cls_response:  # noqa: S310
-            bytes_body = cls_response.read()
+        bytes_body = _fetch(cls_opener=cls_opener, cls_target=str_url, int_timeout_s=int_timeout_s)
     path_dest.parent.mkdir(parents=True, exist_ok=True)
     path_dest.write_bytes(bytes_body)
     return path_dest

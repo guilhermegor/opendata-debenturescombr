@@ -1,6 +1,7 @@
 """Unit tests for the SND register-exit readers (fixture-backed, no network)."""
 
 from collections.abc import Iterator
+import contextlib
 from datetime import date
 from decimal import Decimal
 from functools import partial
@@ -305,3 +306,183 @@ def test_download_primed_writes_the_empty_export_when_the_query_has_no_results(
         bytes_if_empty=b"header-only",
     )
     assert path_out.read_bytes() == b"header-only"
+
+
+class _CutHandler(BaseHTTPRequestHandler):
+    """Declare more bytes than it sends, as a connection dropped mid-body does."""
+
+    def do_POST(self) -> None:  # noqa: N802
+        """Answer the priming POST with a cookie and a page without the empty notice."""
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"ok")
+
+    def do_GET(self) -> None:  # noqa: N802
+        """Send 5 of the 50 declared bytes, then close."""
+        self.send_response(200)
+        self.send_header("Content-Length", "50")
+        self.end_headers()
+        self.wfile.write(b"short")
+        self.close_connection = True
+
+    def log_message(self, *args: object) -> None:  # noqa: PLR6301
+        """Keep the test output quiet."""
+
+
+@pytest.mark.allow_network
+def test_download_primed_refuses_a_body_cut_short_of_its_content_length(tmp_path: Path) -> None:
+    """A truncated export is an ``OSError``, raised before anything is written."""
+    cls_server = HTTPServer(("127.0.0.1", 0), _CutHandler)
+    threading.Thread(target=cls_server.serve_forever, daemon=True).start()
+    str_base = f"http://127.0.0.1:{cls_server.server_port}"
+    try:
+        with pytest.raises(OSError, match="cut short"):
+            download_primed(
+                str_url=f"{str_base}/e",
+                path_dest=tmp_path / "out.txt",
+                str_prime_url=f"{str_base}/r",
+                dict_prime_form={},
+                bytes_if_empty=b"unused",
+            )
+    finally:
+        cls_server.shutdown()
+        cls_server.server_close()
+
+
+def _write_bytes(*, bytes_body: bytes, str_url: str, path_dest: Path) -> Path:
+    """Download seam that writes fixed bytes."""
+    path_dest.write_bytes(bytes_body)
+    return path_dest
+
+
+def _early_header_only() -> bytes:
+    """Return the synthetic export the primed download writes for an empty range."""
+    return "\t".join(CONTRACT_EARLY_MATURITIES.tuple_required).encode(STR_SND_ENCODING)
+
+
+def _read_early_bytes(tmp_path: Path, *, bytes_export: bytes) -> pd.DataFrame:
+    """Read the early maturities from fixed export bytes."""
+    return read_early_maturities(
+        dt_start=date(2000, 1, 1),
+        dt_end=DT_DAY,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_write_bytes, bytes_body=bytes_export),
+    )
+
+
+def _read_excluded_bytes(tmp_path: Path, *, bytes_export: bytes) -> pd.DataFrame:
+    """Read the excluded registrations from fixed export bytes."""
+    return read_excluded_registrations(
+        dt_start=date(2020, 1, 1),
+        dt_end=date(2020, 2, 1),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_write_bytes, bytes_body=bytes_export),
+    )
+
+
+def test_read_early_maturities_empty_export_has_zero_rows(tmp_path: Path) -> None:
+    """The header-only export the primed download writes for an empty range is no rows."""
+    assert len(_read_early_bytes(tmp_path, bytes_export=_early_header_only())) == 0
+
+
+def test_read_early_maturities_empty_export_keeps_the_date_column_typed(tmp_path: Path) -> None:
+    """A zero-row frame parses its date column too, so it is ``object`` like a populated one."""
+    assert (
+        _read_early_bytes(tmp_path, bytes_export=_early_header_only())["DATA_EMISSAO"].dtype
+        == "object"
+    )
+
+
+def test_read_early_maturities_empty_export_keeps_the_decimal_column_typed(
+    tmp_path: Path,
+) -> None:
+    """A zero-row frame parses its decimal columns too."""
+    assert (
+        _read_early_bytes(tmp_path, bytes_export=_early_header_only())["VOLUME_EMITIDO"].dtype
+        == "object"
+    )
+
+
+def test_read_early_maturities_unparsable_date_is_refused(tmp_path: Path) -> None:
+    """A date cell of another shape raises."""
+    bytes_bad = _early_header_only() + b"\r\nnot-a-date\tA\tB\t01/01/2000\tR$\t1,00\t0,00"
+    with pytest.raises(ValueError):  # noqa: PT011
+        _read_early_bytes(tmp_path, bytes_export=bytes_bad)
+
+
+def test_read_early_maturities_unparsable_date_evicts_the_cached_export(tmp_path: Path) -> None:
+    """The refused export is deleted so the next call downloads again."""
+    bytes_bad = _early_header_only() + b"\r\nnot-a-date\tA\tB\t01/01/2000\tR$\t1,00\t0,00"
+    with contextlib.suppress(ValueError):
+        _read_early_bytes(tmp_path, bytes_export=bytes_bad)
+    assert not list(tmp_path.rglob("*.txt"))
+
+
+def test_read_excluded_registrations_extra_header_column_is_refused(tmp_path: Path) -> None:
+    """A column the contract does not list raises instead of flowing through."""
+    bytes_bad = "Data de Saída\tAtivo\tEmissor\tMotivo\tExtra\r\n".encode(STR_SND_ENCODING)
+    with pytest.raises(ValueError, match="header differs"):
+        _read_excluded_bytes(tmp_path, bytes_export=bytes_bad)
+
+
+def test_read_excluded_registrations_extra_header_column_evicts_the_export(
+    tmp_path: Path,
+) -> None:
+    """The export with another header is deleted from the cache."""
+    bytes_bad = "Data de Saída\tAtivo\tEmissor\tMotivo\tExtra\r\n".encode(STR_SND_ENCODING)
+    with contextlib.suppress(ValueError):
+        _read_excluded_bytes(tmp_path, bytes_export=bytes_bad)
+    assert not list(tmp_path.rglob("*.txt"))
+
+
+def test_read_excluded_registrations_wider_row_is_refused(tmp_path: Path) -> None:
+    """A data row wider than the header raises instead of being cut."""
+    bytes_bad = ("Data de Saída\tAtivo\tEmissor\tMotivo\r\n03/01/2020\tA\tB\tC\tEXTRA\r\n").encode(
+        STR_SND_ENCODING
+    )
+    with pytest.raises(ValueError):  # noqa: PT011
+        _read_excluded_bytes(tmp_path, bytes_export=bytes_bad)
+
+
+def test_read_early_maturities_reversed_range_is_refused(tmp_path: Path) -> None:
+    """``dt_end`` before ``dt_start`` raises."""
+    with pytest.raises(ValueError, match="precedes"):
+        read_early_maturities(
+            dt_start=date(2020, 12, 31), dt_end=date(2020, 1, 1), path_cache_dir=tmp_path
+        )
+
+
+def test_read_early_maturities_reversed_range_never_downloads(tmp_path: Path) -> None:
+    """The reversed range is refused before the seam is called."""
+    list_urls: list[str] = []
+    with contextlib.suppress(ValueError):
+        read_early_maturities(
+            dt_start=date(2020, 12, 31),
+            dt_end=date(2020, 1, 1),
+            path_cache_dir=tmp_path,
+            fn_download=_serve(path_fixture=PATH_EARLY, list_urls=list_urls),
+        )
+    assert list_urls == []
+
+
+def test_read_excluded_registrations_reversed_months_are_refused(tmp_path: Path) -> None:
+    """A later start month raises."""
+    with pytest.raises(ValueError, match="precedes"):
+        read_excluded_registrations(
+            dt_start=date(2020, 6, 1), dt_end=date(2020, 1, 31), path_cache_dir=tmp_path
+        )
+
+
+def test_read_excluded_registrations_days_of_one_month_are_not_reversed(tmp_path: Path) -> None:
+    """The source takes months, so a later start day within the month is a valid range."""
+    df_month = read_excluded_registrations(
+        dt_start=date(2020, 1, 31),
+        dt_end=date(2020, 1, 1),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_serve(path_fixture=PATH_EXCLUDED, list_urls=[]),
+    )
+    assert len(df_month) > 0

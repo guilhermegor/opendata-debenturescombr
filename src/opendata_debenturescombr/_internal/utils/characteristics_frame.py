@@ -220,9 +220,11 @@ def normalise_typed(
     ValueError
         When a date or decimal cell holds text of another shape (the layout changed).
     """
+    df_text = df_raw.rename(columns=column_name).apply(_clean_text)
     dict_parsers = {
         **dict.fromkeys(tuple_date_cols, _to_date),
         **dict.fromkeys(tuple_decimal_cols, _to_decimal),
     }
-    df_text = df_raw.rename(columns=column_name).apply(_clean_text)
-    return df_text.apply(lambda ser_col: dict_parsers.get(str(ser_col.name), _identity)(ser_col))
+    return df_text.assign(
+        **{str_col: fn(df_text[str_col]) for str_col, fn in dict_parsers.items()}
+    )

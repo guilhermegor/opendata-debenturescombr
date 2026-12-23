@@ -11,9 +11,6 @@ from opendata_debenturescombr._internal.utils.tabular_reader import (
 )
 
 
-STR_FIRST_LABEL_EARLY_MATURITIES = "Data da Declarações"
-STR_FIRST_LABEL_EXCLUDED = "Data de Saída"
-
 CONTRACT_EARLY_MATURITIES = FileContract(
     "SND early maturities",
     "snd_early_maturities",

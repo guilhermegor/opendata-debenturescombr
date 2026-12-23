@@ -58,8 +58,6 @@ from opendata_debenturescombr._internal.config.contracts.primary_placement impor
 from opendata_debenturescombr._internal.config.contracts.register_exits import (
     CONTRACT_EARLY_MATURITIES,
     CONTRACT_EXCLUDED_REGISTRATIONS,
-    STR_FIRST_LABEL_EARLY_MATURITIES,
-    STR_FIRST_LABEL_EXCLUDED,
 )
 from opendata_debenturescombr._internal.config.contracts.secondary_market import (
     CONTRACT_SECONDARY_MARKET,
@@ -109,10 +107,8 @@ __all__ = [
     "STR_FIRST_LABEL_AVERAGE_TERM",
     "STR_FIRST_LABEL_COMMISSION",
     "STR_FIRST_LABEL_DESTINATION",
-    "STR_FIRST_LABEL_EARLY_MATURITIES",
     "STR_FIRST_LABEL_EVENT_UNIT_PRICES",
     "STR_FIRST_LABEL_EVENTS_AGENDA",
-    "STR_FIRST_LABEL_EXCLUDED",
     "STR_FIRST_LABEL_HISTORICAL_PRICES",
     "STR_FIRST_LABEL_PRIMARY_OFFERS",
     "STR_FIRST_LABEL_PROGRAMS",

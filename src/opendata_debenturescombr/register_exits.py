@@ -8,6 +8,7 @@ registrations). An empty range is an empty frame, not an error.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date
 from functools import partial
 import hashlib
@@ -19,8 +20,6 @@ import pandas as pd
 from opendata_debenturescombr._internal.config.contracts import (
     CONTRACT_EARLY_MATURITIES,
     CONTRACT_EXCLUDED_REGISTRATIONS,
-    STR_FIRST_LABEL_EARLY_MATURITIES,
-    STR_FIRST_LABEL_EXCLUDED,
     FileContract,  # noqa: TID251 -- type annotation only, the instances come from the contracts
 )
 from opendata_debenturescombr._internal.utils.characteristics_frame import normalise_typed
@@ -57,13 +56,15 @@ def _read_export(
     str_url: str,
     str_key: str,
     cls_contract: FileContract,
-    str_first_label: str,
     dt_reference: date | None,
     path_cache_dir: Path | None,
     bool_use_cache: bool,
     fn_download: DownloadFn,
+    fn_normalise: Callable[[pd.DataFrame], pd.DataFrame],
 ) -> tuple[pd.DataFrame, bytes]:
-    """Download one export through the daily cache and read it as a text frame.
+    """Download one export through the daily cache and read it as a typed frame.
+
+    A parse or contract failure evicts the cached file, so a bad export is not served again.
 
     Parameters
     ----------
@@ -72,9 +73,7 @@ def _read_export(
     str_key : str
         Cache key, unique per query.
     cls_contract : FileContract
-        The pinned header.
-    str_first_label : str
-        Label of the first column, where the preamble ends.
+        The pinned header; its first column is where the preamble ends.
     dt_reference : datetime.date or None
         The day keying the cache; defaults to today.
     path_cache_dir : pathlib.Path or None
@@ -83,11 +82,13 @@ def _read_export(
         ``False`` re-downloads.
     fn_download : DownloadFn
         The download seam.
+    fn_normalise : Callable
+        Renames and types the contract-validated text frame.
 
     Returns
     -------
     tuple of (pd.DataFrame, bytes)
-        The contract-validated text frame and the raw export bytes (for the content hash).
+        The typed frame and the raw export bytes (for the content hash).
     """
     path_export = download_daily(
         str_url,
@@ -99,7 +100,22 @@ def _read_export(
         fn_download=fn_download,
     )
     bytes_export = path_export.read_bytes()
-    bytes_body = drop_noise_lines(strip_preamble(bytes_export, str_first_label=str_first_label))
+    try:
+        df_typed = fn_normalise(
+            _read_text_frame(bytes_export=bytes_export, cls_contract=cls_contract)
+        )
+    except ValueError:
+        path_export.unlink(missing_ok=True)
+        raise
+    return df_typed, bytes_export
+
+
+@type_checker
+def _read_text_frame(*, bytes_export: bytes, cls_contract: FileContract) -> pd.DataFrame:
+    """Read an export's body as a contract-validated text frame."""
+    bytes_body = drop_noise_lines(
+        strip_preamble(bytes_export, str_first_label=cls_contract.tuple_required[0])
+    )
     with tempfile.TemporaryDirectory() as str_tmp:
         path_body = Path(str_tmp) / "body.csv"
         path_body.write_bytes(bytes_body)
@@ -111,7 +127,16 @@ def _read_export(
             str_csv_sep="\t",
             str_encoding=STR_SND_ENCODING,
         )
-    return df_raw, bytes_export
+    if tuple(df_raw.columns) != cls_contract.tuple_required:
+        raise ValueError(f"{cls_contract.str_name} header differs: {list(df_raw.columns)}")
+    return df_raw
+
+
+@type_checker
+def _require_range(*, dt_start: date, dt_end: date) -> None:
+    """Refuse a reversed range before any download."""
+    if dt_end < dt_start:
+        raise ValueError(f"dt_end {dt_end} precedes dt_start {dt_start}")
 
 
 @type_checker
@@ -135,7 +160,7 @@ def read_early_maturities(
     Parameters
     ----------
     dt_start : datetime.date
-        First declaration day.
+        First declaration day (the source filters on ``Data da Declarações``, not on issue date).
     dt_end : datetime.date
         Last declaration day.
     bool_include_excluded : bool, optional
@@ -161,8 +186,12 @@ def read_early_maturities(
     Raises
     ------
     ValueError
-        When the header differs from the contract or a typed cell has another shape.
+        When ``dt_end`` precedes ``dt_start``, the header differs from the contract or a typed
+        cell has another shape (the cached export is then evicted).
+    OSError
+        On a transport failure or a download cut short of its ``Content-Length``.
     """
+    _require_range(dt_start=dt_start, dt_end=dt_end)
     str_op_exc = str(bool_include_excluded)
     str_start, str_end = f"{dt_start:%d/%m/%Y}", f"{dt_end:%d/%m/%Y}"
     dict_form = {
@@ -176,11 +205,15 @@ def read_early_maturities(
         f"{URL_EARLY_MATURITIES}?op_exc={str_op_exc}&emissor=&ativo="
         f"&dt_ini={str_start}&dt_fim={str_end}"
     )
-    df_raw, bytes_export = _read_export(
+    df_typed, bytes_export = _read_export(
         str_url=str_url,
         str_key=f"snd-early-maturities-{dt_start:%Y%m%d}-{dt_end:%Y%m%d}-{str_op_exc}",
+        fn_normalise=partial(
+            normalise_typed,
+            tuple_date_cols=TUPLE_EARLY_DATE_COLS,
+            tuple_decimal_cols=TUPLE_EARLY_DECIMAL_COLS,
+        ),
         cls_contract=CONTRACT_EARLY_MATURITIES,
-        str_first_label=STR_FIRST_LABEL_EARLY_MATURITIES,
         dt_reference=dt_reference,
         path_cache_dir=path_cache_dir,
         bool_use_cache=bool_use_cache,
@@ -195,11 +228,7 @@ def read_early_maturities(
         ),
     )
     return stamp_provenance(
-        normalise_typed(
-            df_raw,
-            tuple_date_cols=TUPLE_EARLY_DATE_COLS,
-            tuple_decimal_cols=TUPLE_EARLY_DECIMAL_COLS,
-        ),
+        df_typed,
         str_url=URL_EARLY_MATURITIES,
         cls_contract=CONTRACT_EARLY_MATURITIES,
         str_content_hash=hashlib.sha256(bytes_export).hexdigest(),
@@ -246,21 +275,23 @@ def read_excluded_registrations(
     Raises
     ------
     ValueError
-        When the header differs from the contract or a date cell has another shape.
+        When the month of ``dt_end`` precedes that of ``dt_start``, the header differs from the
+        contract or a date cell has another shape (the cached export is then evicted).
     """
+    _require_range(dt_start=dt_start.replace(day=1), dt_end=dt_end.replace(day=1))
     str_url = f"{URL_EXCLUDED_REGISTRATIONS}?mes_ini={dt_start:%m/%Y}&mes_fim={dt_end:%m/%Y}"
-    df_raw, bytes_export = _read_export(
+    df_typed, bytes_export = _read_export(
+        fn_normalise=partial(normalise_typed, tuple_date_cols=TUPLE_EXCLUDED_DATE_COLS),
         str_url=str_url,
         str_key=f"snd-excluded-registrations-{dt_start:%Y%m}-{dt_end:%Y%m}",
         cls_contract=CONTRACT_EXCLUDED_REGISTRATIONS,
-        str_first_label=STR_FIRST_LABEL_EXCLUDED,
         dt_reference=dt_reference,
         path_cache_dir=path_cache_dir,
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
     return stamp_provenance(
-        normalise_typed(df_raw, tuple_date_cols=TUPLE_EXCLUDED_DATE_COLS),
+        df_typed,
         str_url=URL_EXCLUDED_REGISTRATIONS,
         cls_contract=CONTRACT_EXCLUDED_REGISTRATIONS,
         str_content_hash=hashlib.sha256(bytes_export).hexdigest(),

@@ -413,7 +413,10 @@ Lê "Vencimentos Antecipados". A fonte só responde dentro de uma sessão prepar
 `vencimentosantecipados_r.asp` com as mesmas datas (`dd/mm/aaaa`); o leitor faz os dois passos com
 o mesmo cookie. Colunas: `DATA_DA_DECLARACOES` e `DATA_EMISSAO` como `date`, `VOLUME_EMITIDO` e
 `ESTOQUE_EM_R` como `Decimal`, `ATIVO`, `EMISSOR` e `UNIDADE_MONETARIA` como texto, seguidas das
-colunas de proveniência. A linha final `Total` da fonte é descartada.
+colunas de proveniência. A linha final `Total` da fonte é descartada. O filtro `dt_start`/`dt_end`
+incide sobre a data da declaração (não a de emissão); `dt_end` anterior a `dt_start` levanta
+`ValueError` antes de qualquer download. Intervalo com datas futuras é rejeitado pela fonte (HTTP
+500, `OSError`); intervalo passado sem resultado devolve o quadro vazio, com as colunas tipadas.
 
 ```python
 from datetime import date
@@ -427,7 +430,9 @@ df_antecipados = read_early_maturities(dt_start=date(2000, 1, 1), dt_end=date(20
 
 Lê "Registros Excluídos". A fonte filtra por mês (`MM/AAAA`), então apenas mês e ano das datas
 valem. Colunas: `DATA_DE_SAIDA` como `date`, `ATIVO`, `EMISSOR` e `MOTIVO` como texto (`MOTIVO` vem
-em branco na maioria das linhas), seguidas das colunas de proveniência.
+em branco na maioria das linhas), seguidas das colunas de proveniência. O filtro incide sobre o mês
+da data de saída; mês final anterior ao inicial levanta `ValueError`, e a fonte rejeita meses
+futuros.
 
 ### `URL_EARLY_MATURITIES` e `URL_EXCLUDED_REGISTRATIONS`
 
