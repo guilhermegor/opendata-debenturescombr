@@ -14,7 +14,6 @@ thousands separator (``Int64``), and blank cells and the ``-`` placeholder are m
 from __future__ import annotations
 
 from collections.abc import Callable
-import logging
 
 import pandas as pd
 
@@ -24,13 +23,13 @@ from opendata_debenturescombr._internal.utils.characteristics_frame import (
     _to_date,
     _to_decimal,
 )
+from opendata_debenturescombr._internal.utils.retry import LogEmitter
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
-_LOGGER = logging.getLogger(__name__)
 _STR_SEP = "\t"
-_STR_GROUPED_INTEGER = r"(?:\d+|\d{1,3}(?:\.\d{3})+)"
+_STR_GROUPED_INTEGER = r"(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)"
 _INT_HEADER_ROWS = 2
 TUPLE_COMMISSION_DATE_COLS = ("DATA_DE_REGISTRO_CVM",)
 TUPLE_COMMISSION_DECIMAL_COLS = (
@@ -103,11 +102,17 @@ def merge_destination_header(bytes_body: bytes) -> bytes:
 def _to_integer(ser_text: pd.Series) -> pd.Series:
     """Parse counts written with ``.`` as thousands separator to ``Int64`` (else raises).
 
-    Ungrouped digits (``1608``) pass; every separator must introduce a group of exactly three
-    digits, so ``12.5`` is refused rather than read as 125.
+    Ungrouped digits (``1608``) pass; a separator must follow one to three digits that do not
+    start with zero and introduce groups of exactly three, so ``12.5`` and ``0.123`` are
+    refused rather than read as 125 and 123. The error names the column and the first
+    offending value.
     """
-    if not ser_text.str.fullmatch(_STR_GROUPED_INTEGER, na=True).all():
-        raise ValueError("SND primary placement count is not grouped in thousands")
+    ser_bad = ser_text[~ser_text.str.fullmatch(_STR_GROUPED_INTEGER, na=True)]
+    if not ser_bad.empty:
+        raise ValueError(
+            f"SND primary placement column {ser_text.name} holds {ser_bad.iloc[0]!r}, "
+            "not a count of digits optionally grouped in thousands with '.'"
+        )
     return pd.to_numeric(ser_text.str.replace(".", "", regex=False), errors="raise").astype(
         "Int64"
     )
@@ -120,27 +125,62 @@ def _rename(str_label: str) -> str:
 
 
 @type_checker
+def _require_default_index(df_raw: pd.DataFrame) -> pd.DataFrame:
+    """Return the frame unchanged, refusing one pandas gave an index (a row wider than the header).
+
+    When the first data row has more cells than the header, pandas reads its leading cells as
+    the index and shifts every field left, so the frame looks well formed but is misaligned.
+    """
+    if not isinstance(df_raw.index, pd.RangeIndex):
+        raise ValueError("SND primary placement export has a data row wider than its header")
+    return df_raw
+
+
+@type_checker
 def _drop_unnamed(df_raw: pd.DataFrame) -> pd.DataFrame:
-    """Drop the ``Unnamed: N`` columns a trailing tab creates, refusing one that holds data."""
+    """Drop the ``Unnamed: N`` columns a trailing tab creates, refusing one that holds data.
+
+    The error names the first such column, its position and the first data row holding a value.
+    """
     bool_unnamed = df_raw.columns.str.startswith("Unnamed:")
-    if df_raw.loc[:, bool_unnamed].apply(_clean_text).notna().to_numpy().any():
-        raise ValueError("SND primary placement export has data under an unnamed column")
+    df_filled = df_raw.loc[:, bool_unnamed].apply(_clean_text).dropna(axis=1, how="all")
+    if not df_filled.empty:
+        str_col = df_filled.columns[0]
+        int_row = df_filled[str_col].first_valid_index()
+        raise ValueError(
+            f"SND primary placement export has data under unnamed column {str_col!r} "
+            f"(column {df_raw.columns.get_loc(str_col) + 1}, data row {int_row + 1}): "
+            f"{df_filled.loc[int_row, str_col]!r}"
+        )
     return df_raw.loc[:, ~bool_unnamed]
 
 
 @type_checker
-def _drop_padding(df_text: pd.DataFrame) -> pd.DataFrame:
-    """Drop the rows with no cell beyond the first (padding, not records), logging the count."""
+def _drop_padding(
+    df_text: pd.DataFrame, *, cls_logger: LogEmitter, str_export: str
+) -> pd.DataFrame:
+    """Drop the rows with no cell beyond the first (padding, not records), logging the count.
+
+    The warning names the export so a layout change is traceable to one of the three readers.
+    """
     bool_record = df_text.iloc[:, 1:].notna().any(axis=1)
     int_dropped = int((~bool_record).sum())
     if int_dropped:
-        _LOGGER.warning("SND primary placement export: dropped %d padding row(s)", int_dropped)
+        cls_logger.log_message(
+            str_message=f"SND primary placement export {str_export}: dropped {int_dropped} "
+            "padding row(s)",
+            str_level="warning",
+        )
     return df_text[bool_record].reset_index(drop=True)
 
 
 @type_checker
 def _normalise(
-    *, df_raw: pd.DataFrame, dict_parsers: dict[str, Callable[[pd.Series], pd.Series]]
+    *,
+    df_raw: pd.DataFrame,
+    dict_parsers: dict[str, Callable[[pd.Series], pd.Series]],
+    cls_logger: LogEmitter,
+    str_export: str,
 ) -> pd.DataFrame:
     """Rename to UPPER_SNAKE, clean the text, drop padding, apply the parsers.
 
@@ -150,11 +190,11 @@ def _normalise(
     column by column because ``DataFrame.apply`` returns a zero-row frame unchanged, which
     would leave a header-only export with raw text dtypes.
     """
-    df_named = _drop_unnamed(df_raw)
+    df_named = _drop_unnamed(_require_default_index(df_raw))
     df_text = pd.DataFrame(
         {_rename(str_col): _clean_text(df_named[str_col]) for str_col in df_named.columns}
     )
-    df_rows = _drop_padding(df_text)
+    df_rows = _drop_padding(df_text, cls_logger=cls_logger, str_export=str_export)
     return pd.DataFrame(
         {
             str_col: dict_parsers.get(str_col, _identity)(df_rows[str_col])
@@ -165,13 +205,19 @@ def _normalise(
 
 
 @type_checker
-def normalise_commission(df_raw: pd.DataFrame) -> pd.DataFrame:
+def normalise_commission(
+    df_raw: pd.DataFrame, *, cls_logger: LogEmitter, str_export: str
+) -> pd.DataFrame:
     """Rename and type the placement / commission frame.
 
     Parameters
     ----------
     df_raw : pd.DataFrame
         The contract-validated text frame with the source's column labels.
+    cls_logger : LogEmitter
+        Sink for the padding-row warning.
+    str_export : str
+        Name of the export, written in that warning.
 
     Returns
     -------
@@ -186,6 +232,8 @@ def normalise_commission(df_raw: pd.DataFrame) -> pd.DataFrame:
     """
     return _normalise(
         df_raw=df_raw,
+        cls_logger=cls_logger,
+        str_export=str_export,
         dict_parsers={
             **dict.fromkeys(TUPLE_COMMISSION_DATE_COLS, _to_date),
             **dict.fromkeys(TUPLE_COMMISSION_DECIMAL_COLS, _to_decimal),
@@ -194,13 +242,19 @@ def normalise_commission(df_raw: pd.DataFrame) -> pd.DataFrame:
 
 
 @type_checker
-def normalise_destination(df_raw: pd.DataFrame) -> pd.DataFrame:
+def normalise_destination(
+    df_raw: pd.DataFrame, *, cls_logger: LogEmitter, str_export: str
+) -> pd.DataFrame:
     """Rename and type the destination-of-placement frame (merged two-row header).
 
     Parameters
     ----------
     df_raw : pd.DataFrame
         The contract-validated text frame with the joined source labels.
+    cls_logger : LogEmitter
+        Sink for the padding-row warning.
+    str_export : str
+        Name of the export, written in that warning.
 
     Returns
     -------
@@ -225,6 +279,8 @@ def normalise_destination(df_raw: pd.DataFrame) -> pd.DataFrame:
     ]
     return _normalise(
         df_raw=df_raw,
+        cls_logger=cls_logger,
+        str_export=str_export,
         dict_parsers={
             **dict.fromkeys(TUPLE_DESTINATION_DATE_COLS, _to_date),
             **dict.fromkeys(TUPLE_DESTINATION_DECIMAL_COLS, _to_decimal),
@@ -234,13 +290,19 @@ def normalise_destination(df_raw: pd.DataFrame) -> pd.DataFrame:
 
 
 @type_checker
-def normalise_programs(df_raw: pd.DataFrame) -> pd.DataFrame:
+def normalise_programs(
+    df_raw: pd.DataFrame, *, cls_logger: LogEmitter, str_export: str
+) -> pd.DataFrame:
     """Rename and type the distribution-programs frame.
 
     Parameters
     ----------
     df_raw : pd.DataFrame
         The contract-validated text frame with the source's column labels.
+    cls_logger : LogEmitter
+        Sink for the padding-row warning.
+    str_export : str
+        Name of the export, written in that warning.
 
     Returns
     -------
@@ -253,5 +315,8 @@ def normalise_programs(df_raw: pd.DataFrame) -> pd.DataFrame:
         When a volume cell holds text of another shape (the layout changed).
     """
     return _normalise(
-        df_raw=df_raw, dict_parsers=dict.fromkeys(TUPLE_PROGRAMS_DECIMAL_COLS, _to_decimal)
+        df_raw=df_raw,
+        cls_logger=cls_logger,
+        str_export=str_export,
+        dict_parsers=dict.fromkeys(TUPLE_PROGRAMS_DECIMAL_COLS, _to_decimal),
     )

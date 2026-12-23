@@ -303,10 +303,14 @@ proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_r
 leitura; uma exportação só com cabeçalho devolve um quadro vazio com os tipos das colunas e
 registra um aviso (fica no cache como qualquer outra; use `bool_use_cache=False` para baixar de
 novo). Linhas de preenchimento (só a primeira célula preenchida) são descartadas e a contagem vai
-para o log; uma coluna sem nome com dados, ou uma quantidade com separador de milhar fora de
-grupos de três dígitos, é recusada (`ValueError`). Nenhuma das três escreve linha de fechamento.
+para o log (o aviso nomeia a exportação); uma coluna sem nome com dados, uma linha de dados mais
+larga que o cabeçalho, ou uma quantidade que não seja dígitos com grupos de milhar de três
+dígitos (`abc`, `-5`, `0.123`, `12.5`), é recusada (`ValueError`; o erro de quantidade nomeia a
+coluna e o primeiro valor, o de coluna sem nome nomeia a coluna, a posição e a linha). Os avisos
+vão para `cls_logger` (um `LogEmitter`; por padrão o logger da biblioteca). Nenhuma das três
+escreve linha de fechamento.
 
-### `read_placement_commission(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+### `read_placement_commission(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, cls_logger=None, fn_download=download_file) -> pd.DataFrame`
 
 Acompanhamento por colocação/comissão: uma linha por ativo. `DATA_DE_REGISTRO_CVM` como `date`;
 percentuais (`PERCENT_...`) e volumes como `Decimal`. Escopo medido em 2026-12-22: a base inteira
@@ -314,7 +318,7 @@ do SND, 9.594 ativos com registro de 1981-09-10 a 2028-08-26 (há registros com 
 não é um recorte recente. Os volumes estão na unidade que a fonte escreve (por exemplo
 `399,98` na moeda da emissão), sem reescala.
 
-### `read_placement_destination(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+### `read_placement_destination(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, cls_logger=None, fn_download=download_file) -> pd.DataFrame`
 
 Destino de colocação por classe de investidor. O cabeçalho de duas linhas da fonte é unido: o
 rótulo da classe e o rótulo da coluna dão o nome. Datas como `date`, valor nominal e preço de
@@ -323,7 +327,7 @@ subscrição como `Decimal`, quantidades como `Int64`. As colunas `TAXA_DE_AGIO`
 indexador (`DI + 0,75%`). Escopo medido em 2026-12-22: apenas 110 ativos, com início de
 distribuição entre 2013-03-11 e 2015-12-23; a exportação não cobre emissões recentes.
 
-### `read_distribution_programs(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+### `read_distribution_programs(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, cls_logger=None, fn_download=download_file) -> pd.DataFrame`
 
 Programas de distribuição: `PROGRAMA_DISTRIBUICAO`, `EMISSOR`, `COORDENADOR` e `VOLUME_TOTAL`
 como `Decimal`, em valor inteiro (`1300000000`, sem separador de milhar). Escopo medido em

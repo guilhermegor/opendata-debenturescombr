@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
+import re
 import shutil
 
 import pandas as pd
@@ -19,8 +20,10 @@ from opendata_debenturescombr._internal.config.contracts import (
     STR_FIRST_LABEL_PROGRAMS,
 )
 from opendata_debenturescombr._internal.utils.primary_placement_frame import (
+    _to_integer,
     merge_destination_header,
 )
+from opendata_debenturescombr._internal.utils.retry import LogEmitter
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr.primary_placement import (
     URL_DISTRIBUTION_PROGRAMS,
@@ -422,9 +425,10 @@ def test_destination_with_only_its_first_header_row_is_refused(tmp_path: Path) -
 def test_placement_readers_evict_an_export_with_a_malformed_decimal(
     *, str_kind: str, bytes_old: bytes, bytes_new: bytes, tmp_path: Path
 ) -> None:
-    """A decimal cell of another shape raises and leaves nothing cached, per reader."""
+    """A decimal cell of another shape raises the reader's own error, per reader, uncached."""
     bytes_good = _DICT_READERS[str_kind][1].read_bytes()
-    with pytest.raises(ValueError):  # noqa: PT011 -- the message is pandas' or decimal's own
+    str_cell = re.escape(repr(bytes_new.decode()))
+    with pytest.raises(ValueError, match=f"malformed decimal-comma cell: {str_cell}"):
         _read_bytes(
             str_kind,
             bytes_export=bytes_good.replace(bytes_old, bytes_new, 1),
@@ -437,14 +441,16 @@ def test_placement_readers_evict_an_export_with_a_malformed_decimal(
 def test_destination_refuses_a_count_with_bad_thousands_grouping(tmp_path: Path) -> None:
     """``300.000`` written ``30.0`` is refused rather than read as 300."""
     bytes_bad = PATH_DESTINATION.read_bytes().replace(b"\t300.000\t", b"\t30.0\t", 1)
-    with pytest.raises(ValueError, match="grouped in thousands"):
+    with pytest.raises(ValueError, match=r"column QUANTIDADE_[A-Z_]+ holds '30\.0', not a count"):
         _read_bytes("destination", bytes_export=bytes_bad, path_cache_dir=tmp_path, list_urls=[])
     assert not list(tmp_path.glob("*.txt"))
 
 
 def test_destination_accepts_an_ungrouped_count(tmp_path: Path) -> None:
     """``300.000`` written ``300000`` still reads as 300000 (no separator, nothing to group)."""
-    bytes_ok = PATH_DESTINATION.read_bytes().replace(b"\t300.000\t", b"\t300000\t", 1)
+    bytes_good = PATH_DESTINATION.read_bytes()
+    bytes_ok = bytes_good.replace(b"\t300.000\t", b"\t300000\t", 1)
+    assert bytes_ok != bytes_good
     df_read = _read_bytes(
         "destination", bytes_export=bytes_ok, path_cache_dir=tmp_path, list_urls=[]
     )
@@ -455,7 +461,9 @@ def test_programs_refuse_data_under_an_unnamed_column(tmp_path: Path) -> None:
     """A trailing cell with data under a header-less column is not silently dropped."""
     bytes_bad = PATH_PROGRAMS.read_bytes().replace(b"Volume Total\r\n", b"Volume Total\t\r\n", 1)
     bytes_bad = bytes_bad.replace(b"1300000000\r\n", b"1300000000\tstray\r\n", 1)
-    with pytest.raises(ValueError, match="unnamed column"):
+    with pytest.raises(
+        ValueError, match=r"unnamed column 'Unnamed: 4' \(column 5, data row 1\): 'stray'"
+    ):
         _read_bytes("programs", bytes_export=bytes_bad, path_cache_dir=tmp_path, list_urls=[])
     assert not list(tmp_path.glob("*.txt"))
 
@@ -470,7 +478,7 @@ def test_programs_log_the_padding_rows_they_drop(
             "programs", bytes_export=bytes_padded, path_cache_dir=tmp_path, list_urls=[]
         )
     assert (
-        "dropped 1 padding row(s)" in caplog.text,
+        "export snd-distribution-programs: dropped 1 padding row(s)" in caplog.text,
         "PADDING" in set(df_read["PROGRAMA_DISTRIBUICAO"]),
     ) == (True, False)
 
@@ -480,6 +488,88 @@ def test_programs_header_only_export_logs_a_zero_row_warning(
 ) -> None:
     """A zero-row result is cached but flagged, so an emptied export is visible."""
     bytes_header = b"".join(PATH_PROGRAMS.read_bytes().splitlines(keepends=True)[:3])
+    list_urls: list[str] = []
+    fn_read = partial(
+        _read_bytes,
+        "programs",
+        bytes_export=bytes_header,
+        path_cache_dir=tmp_path,
+        list_urls=list_urls,
+    )
     with caplog.at_level("WARNING"):
-        _read_bytes("programs", bytes_export=bytes_header, path_cache_dir=tmp_path, list_urls=[])
-    assert "holds no rows" in caplog.text
+        fn_read()
+        fn_read()
+    assert (
+        "export snd-distribution-programs holds no rows" in caplog.text,
+        len(list(tmp_path.glob("*.txt"))),
+        len(list_urls),
+    ) == (True, 1, 1)
+
+
+class _Recorder(LogEmitter):
+    """Collect every message instead of logging it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.list_messages: list[tuple[str, str]] = []
+
+    def log_message(self, *, str_message: str, str_level: str) -> None:
+        """Record one message and its level."""
+        self.list_messages.append((str_level, str_message))
+
+
+def test_programs_write_their_warnings_to_the_injected_logger(tmp_path: Path) -> None:
+    """The padding-row warning goes to the injected emitter, naming the export."""
+    cls_recorder = _Recorder()
+    read_distribution_programs(
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        cls_logger=cls_recorder,
+        fn_download=partial(
+            _write_export,
+            bytes_export=PATH_PROGRAMS.read_bytes() + b"PADDING\r\n",
+            list_urls=[],
+        ),
+    )
+    assert [message for level, message in cls_recorder.list_messages if level == "warning"] == [
+        "SND primary placement export snd-distribution-programs: dropped 1 padding row(s)"
+    ]
+
+
+@pytest.mark.parametrize("str_bad", ["abc", "-5", "0.123", "12.5", "1.23"])
+def test_count_parser_names_the_column_and_the_first_bad_value(str_bad: str) -> None:
+    """Text that is no grouped count is refused with its column and value, never read."""
+    ser_text = pd.Series(["1.608", str_bad, "x"], dtype="string", name="QUANTIDADE_EMITIDA")
+    with pytest.raises(ValueError, match=f"QUANTIDADE_EMITIDA holds {re.escape(repr(str_bad))}"):
+        _to_integer(ser_text)
+
+
+@pytest.mark.parametrize(
+    ("str_good", "int_expected"), [("1608", 1608), ("1.608", 1608), ("253.118", 253118), ("0", 0)]
+)
+def test_count_parser_reads_ungrouped_and_grouped_counts(
+    *, str_good: str, int_expected: int
+) -> None:
+    """Ungrouped digits and well-formed thousands groups both read to the same integer."""
+    ser_read = _to_integer(pd.Series([str_good, None], dtype="string"))
+    assert ser_read.tolist() == [int_expected, pd.NA]
+
+
+def test_programs_refuse_a_data_cell_wider_than_the_header(tmp_path: Path) -> None:
+    """An extra cell is refused, not read with the first field as the index."""
+    bytes_bad = PATH_PROGRAMS.read_bytes().replace(b"1300000000\r\n", b"1300000000\textra\r\n", 1)
+    with pytest.raises(ValueError, match="data row wider than its header"):
+        _read_bytes("programs", bytes_export=bytes_bad, path_cache_dir=tmp_path, list_urls=[])
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_programs_drop_an_all_empty_unnamed_column(tmp_path: Path) -> None:
+    """A trailing tab on every line adds an empty unnamed column, dropped without error."""
+    bytes_tabbed = b"".join(
+        bytes_line.rstrip(b"\r\n") + b"\t\r\n" if bytes_line.count(b"\t") == 3 else bytes_line
+        for bytes_line in PATH_PROGRAMS.read_bytes().splitlines(keepends=True)
+    )
+    df_read = _read_bytes(
+        "programs", bytes_export=bytes_tabbed, path_cache_dir=tmp_path, list_urls=[]
+    )
+    assert not [str_col for str_col in df_read.columns if str_col.startswith("Unnamed")]
