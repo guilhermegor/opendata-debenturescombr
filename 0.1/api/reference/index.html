@@ -1056,6 +1056,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#modulo-stock_exports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Módulo: stock_exports
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Módulo: stock_exports">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#read_stock_by_period-dt_start-dt_end-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_stock_by_period(*, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read_stock_by_assetstr_asset-dt_start-dt_end-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_stock_by_asset(str_asset, *, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adicionando-novos-modulos" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1736,6 +1775,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#modulo-stock_exports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Módulo: stock_exports
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Módulo: stock_exports">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#read_stock_by_period-dt_start-dt_end-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_stock_by_period(*, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read_stock_by_assetstr_asset-dt_start-dt_end-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_stock_by_asset(str_asset, *, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adicionando-novos-modulos" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2055,9 +2133,37 @@ fonte.</p>
 <p>A URL base da exportação lida por <code>read_average_term</code>; a coluna <code>url</code> de cada linha traz a URL
 completa, com os filtros.</p>
 <hr />
+<h2 id="modulo-stock_exports">Módulo: <code>stock_exports</code><a class="headerlink" href="#modulo-stock_exports" title="Permanent link">&para;</a></h2>
+<p>Lê as exportações de estoque do SND em <a href="https://www.debentures.com.br">https://www.debentures.com.br</a>.</p>
+<h3 id="read_stock_by_period-dt_start-dt_end-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe"><code>read_stock_by_period(*, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame</code><a class="headerlink" href="#read_stock_by_period-dt_start-dt_end-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" title="Permanent link">&para;</a></h3>
+<p>Estoque total de mercado por dia, na moeda da época. Uma linha por dia: <code>DATA</code> como <code>date</code>,
+<code>MOEDA</code> como texto, <code>MERCADO</code>, <code>TESOURARIA</code> e <code>TOTAL</code> como <code>Decimal</code>, seguidas das colunas de
+proveniência. Os volumes estão em R$ mil (o estoque total de 21/12/2026, 1.550.236.595,00,
+equivale a cerca de R$ 1,55 trilhão). <code>dt_start</code> e <code>dt_end</code> filtram o dia do estoque; só há
+linhas em dias úteis. Uma faixa sem dia de estoque (fim de semana, data futura) levanta
+<code>RuntimeError</code>, porque a fonte redireciona para uma página de erro; <code>dt_end</code> anterior a
+<code>dt_start</code> levanta <code>ValueError</code>. Uma exportação cortada ou fora do contrato levanta
+<code>ValueError</code> e sai do cache.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">opendata_debenturescombr</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_stock_by_period</span>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>
+</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="n">df_estoque</span> <span class="o">=</span> <span class="n">read_stock_by_period</span><span class="p">(</span><span class="n">dt_start</span><span class="o">=</span><span class="n">date</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">dt_end</span><span class="o">=</span><span class="n">date</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">21</span><span class="p">))</span>
+</span></code></pre></div>
+<h3 id="read_stock_by_assetstr_asset-dt_start-dt_end-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe"><code>read_stock_by_asset(str_asset, *, dt_start, dt_end, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -&gt; pd.DataFrame</code><a class="headerlink" href="#read_stock_by_assetstr_asset-dt_start-dt_end-dt_referencenone-path_cache_dirnone-bool_use_cachetrue-fn_downloaddownload_file-pddataframe" title="Permanent link">&para;</a></h3>
+<p>Estoque diário de um ativo (a fonte serve um ativo por chamada; o código vem de
+<code>CODIGO_DO_ATIVO</code> em <code>read_characteristics</code>). Colunas <code>ATIVO</code> e <code>SITUACAO</code> (do preâmbulo),
+<code>DATA</code> e, para <code>MERCADO</code>, <code>TESOURARIA</code> e <code>TOTAL</code>, <code>QUANTIDADE</code> e <code>VOLUME_R_MIL</code> como <code>Decimal</code>
+(<code>MERCADO_QUANTIDADE</code>, <code>MERCADO_VOLUME_R_MIL</code>, ...), seguidas das colunas de proveniência. Os
+volumes estão em R$ mil. A fonte lê o código sem diferenciar maiúsculas e responde em
+maiúsculas; um preâmbulo que nomeie outro ativo levanta <code>ValueError</code> e a exportação sai do
+cache, assim como uma exportação cortada ou fora do contrato. Para um ativo desconhecido, ou uma
+faixa sem dia de estoque do ativo, a fonte responde com corpo vazio e a leitura levanta
+<code>OSError</code>.</p>
+<hr />
 <h2 id="adicionando-novos-modulos">Adicionando novos módulos<a class="headerlink" href="#adicionando-novos-modulos" title="Permanent link">&para;</a></h2>
 <p>Coloque os novos módulos em <code>src/&lt;package_name&gt;/</code>. Exporte os símbolos públicos em <code>src/&lt;package_name&gt;/__init__.py</code> para que quem usa a biblioteca possa fazer:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="o">&lt;</span><span class="n">package_name</span><span class="o">&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">my_function</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kn">from</span><span class="w"> </span><span class="o">&lt;</span><span class="n">package_name</span><span class="o">&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">my_function</span>
 </span></code></pre></div>
 <p>Siga a convenção de uma classe por arquivo: funções utilitárias sem estado compartilhado ficam no nível do módulo, e não dentro de uma classe.</p>
 <hr />
