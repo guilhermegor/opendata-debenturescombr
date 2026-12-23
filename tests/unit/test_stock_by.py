@@ -311,3 +311,140 @@ def test_parse_stock_by_rejects_a_skipped_day_block() -> None:
     str_broken = re.sub(r"(\d{2}/\d{2}/\d{4})(\s*</strong>)", r"\1x\2", str_html, count=1)
     with pytest.raises(ValueError, match="skipped"):
         parse_stock_by(str_broken, str_first_label="Forma")
+
+
+STR_FOOTER = "<!--// INÍCIO: TabelaResultado.Rodapé -->"
+
+
+def _row(*list_cells: str) -> str:
+    """Return one table row of the given cells."""
+    return "<tr>" + "".join(f"<td>{str_cell}</td>" for str_cell in list_cells) + "</tr>"
+
+
+def _block(str_date: str, *, list_rows: list[str] | None = None) -> str:
+    """Return one ``Data do Estoque`` block, header row first."""
+    str_head = _row("Forma", "Mercado", "Tesouraria(*)", "Total")
+    return (
+        f"<table><tr><td>Data do Estoque: <strong> {str_date} </strong> - Moeda: "
+        f"<strong>R$</strong></td></tr>{str_head}{''.join(list_rows or [])}</table>"
+    )
+
+
+STR_CATEGORY = _row("*Escritural ", "1,00", "2,00", "3,00")
+STR_TOTAL = _row("<b>Total do dia</b>", "1,00", "2,00", "3,00")
+
+
+def _parse(str_body: str, *, str_footer: str = STR_FOOTER) -> pd.DataFrame:
+    """Parse a hand-built page of the ``Forma`` cut."""
+    return parse_stock_by(f"<html>{str_body}{str_footer}</html>", str_first_label="Forma")
+
+
+def test_parse_stock_by_rejects_a_day_with_a_total_and_no_category() -> None:
+    """A total with no category would vanish from the frame; it fails instead."""
+    with pytest.raises(ValueError, match="15/12/2026 has 0 categories and 1"):
+        _parse(_block("15/12/2026", list_rows=[STR_TOTAL]))
+
+
+def test_parse_stock_by_rejects_a_day_with_categories_and_no_total() -> None:
+    """Categories without their ``Total do dia`` cannot be reconciled."""
+    with pytest.raises(ValueError, match="has 1 categories and 0"):
+        _parse(_block("15/12/2026", list_rows=[STR_CATEGORY]))
+
+
+def test_parse_stock_by_rejects_a_day_with_two_totals() -> None:
+    """A second ``Total do dia`` is a layout change."""
+    with pytest.raises(ValueError, match="has 1 categories and 2"):
+        _parse(_block("15/12/2026", list_rows=[STR_CATEGORY, STR_TOTAL, STR_TOTAL]))
+
+
+def test_parse_stock_by_keeps_a_header_only_day_empty() -> None:
+    """The source prints a day with no stock as a bare header (``Tipo`` on 15/12/2026)."""
+    str_pages = _block("15/12/2026") + _block("16/12/2026", list_rows=[STR_CATEGORY, STR_TOTAL])
+    assert _parse(str_pages)["DATA_DO_ESTOQUE"].astype(str).tolist() == ["2026-12-16"]
+
+
+def test_parse_stock_by_rejects_a_page_cut_right_after_a_day_header() -> None:
+    """A last block without the footer is a truncated page, not an empty day."""
+    with pytest.raises(ValueError, match="no results footer"):
+        _parse(_block("15/12/2026"), str_footer="")
+
+
+def test_parse_stock_by_rejects_a_page_cut_between_days() -> None:
+    """The page ends after the first day: no footer, so it fails."""
+    str_day = _block("15/12/2026", list_rows=[STR_CATEGORY, STR_TOTAL])
+    with pytest.raises(ValueError, match="no results footer"):
+        _parse(str_day, str_footer="")
+
+
+def test_parse_stock_by_no_response_page_needs_no_footer() -> None:
+    """The ``Não existe resposta`` page has no stock day, so the footer rule skips it."""
+    assert parse_stock_by("<html>Não existe resposta</html>", str_first_label="Forma").empty
+
+
+def test_parse_stock_by_names_date_column_and_both_sums_on_a_mismatch() -> None:
+    """The error says which day and column failed, and what each side added up to."""
+    str_total = _row("<b>Total do dia</b>", "1,00", "2,50", "3,00")
+    with pytest.raises(ValueError, match=r"on 2026-12-15, column TESOURARIA.*2\.00.*2\.50"):
+        _parse(_block("15/12/2026", list_rows=[STR_CATEGORY, str_total]))
+
+
+def test_parse_stock_by_strips_spaces_left_after_the_asterisk() -> None:
+    """``* Escritural`` is ``Escritural``."""
+    str_cat = _row("* Escritural ", "1,00", "2,00", "3,00")
+    df_stock = _parse(_block("15/12/2026", list_rows=[str_cat, STR_TOTAL]))
+    assert df_stock["FORMA"].tolist() == ["Escritural"]
+
+
+def test_read_stock_by_rejects_a_day_outside_the_range(tmp_path: Path) -> None:
+    """The fixture holds 15 and 16/12; asking for 16/12 alone must not return 15/12."""
+    with pytest.raises(ValueError, match="2026-12-15, outside the requested 2026-12-16"):
+        read_stock_by(
+            "Forma",
+            dt_start=DT_END,
+            dt_end=DT_END,
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_copy_fixture, str_name="estoquepor_r_Forma.html"),
+        )
+
+
+def test_read_stock_by_evicts_a_page_with_a_day_outside_the_range(tmp_path: Path) -> None:
+    """A page that answers another range is not kept in the cache."""
+    path_page = tmp_path / "snd-stock-by-forma-20261216-20261216_20261221.html"
+    path_page.write_bytes((PATH_FIXTURES / "estoquepor_r_Forma.html").read_bytes())
+    with pytest.raises(ValueError, match="outside the requested"):
+        _read_cached(tmp_path, dt_start=DT_END, dt_end=DT_END)
+    assert not path_page.exists()
+
+
+def test_read_stock_by_rejects_a_currency_other_than_reais(tmp_path: Path) -> None:
+    """``moeda=1`` asks for R$; a page in another currency is refused and evicted."""
+    path_page = _bad_page(tmp_path, str_old="<strong>R$</strong>", str_new="<strong>US$</strong>")
+    with pytest.raises(ValueError, match=r"currency 'US\$', not R\$"):
+        _read_cached(tmp_path)
+    assert not path_page.exists()
+
+
+def _cached_empty_page(tmp_path: Path, *, dt_end: date) -> Path:
+    """Read the no-response page for a range ending on ``dt_end``; return its cache path."""
+    read_stock_by(
+        "Forma",
+        dt_start=DT_START,
+        dt_end=dt_end,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_copy_fixture, str_name="estoquepor_r_Forma_sem_resposta.html"),
+    )
+    return tmp_path / f"snd-stock-by-forma-20261215-{dt_end:%Y%m%d}_20261221.html"
+
+
+def test_read_stock_by_does_not_cache_an_empty_answer_reaching_the_reference_day(
+    tmp_path: Path,
+) -> None:
+    """The reference day may not be published yet; its empty answer must be fetched again."""
+    assert not _cached_empty_page(tmp_path, dt_end=DT_DAY).exists()
+
+
+def test_read_stock_by_caches_an_empty_answer_of_a_settled_range(tmp_path: Path) -> None:
+    """A range ending before the reference day will not change: its empty answer is kept."""
+    assert _cached_empty_page(tmp_path, dt_end=DT_END).exists()

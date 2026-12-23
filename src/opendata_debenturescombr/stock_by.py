@@ -31,7 +31,10 @@ from opendata_debenturescombr._internal.utils.provenance import (
     stamp_provenance,
 )
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING
-from opendata_debenturescombr._internal.utils.stock_by_frame import parse_stock_by
+from opendata_debenturescombr._internal.utils.stock_by_frame import (
+    check_stock_scope,
+    parse_stock_by,
+)
 from opendata_debenturescombr._internal.utils.tabular_reader import ContractError
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
@@ -73,17 +76,33 @@ def _require_range(*, dt_start: date, dt_end: date) -> None:
 
 
 @type_checker
-def _parse_or_evict(path_page: Path, *, str_first_label: str) -> tuple[pd.DataFrame, bytes]:
+def _parse_or_evict(
+    path_page: Path, *, str_first_label: str, dt_start: date, dt_end: date
+) -> tuple[pd.DataFrame, bytes]:
     """Parse the cached page, deleting it from the cache when the source refuses parsing."""
     bytes_page = path_page.read_bytes()
     try:
         df_stock = parse_stock_by(
             bytes_page.decode(STR_SND_ENCODING), str_first_label=str_first_label
         )
+        check_stock_scope(df_stock, dt_start=dt_start, dt_end=dt_end)
     except (ValueError, ContractError):
         path_page.unlink(missing_ok=True)
         raise
     return df_stock, bytes_page
+
+
+@type_checker
+def _evict_unsettled_empty(
+    path_page: Path, *, df_stock: pd.DataFrame, bool_unsettled: bool
+) -> None:
+    """Delete an empty answer whose range reaches the reference day.
+
+    A day not yet published answers ``Não existe resposta`` now and has stock later; caching
+    that answer under the reference day would hide the stock for the rest of the day.
+    """
+    if df_stock.empty and bool_unsettled:
+        path_page.unlink(missing_ok=True)
 
 
 @type_checker
@@ -109,9 +128,12 @@ def read_stock_by(
     dt_start : datetime.date
         First stock day of the range.
     dt_end : datetime.date
-        Last stock day of the range.
+        Last stock day of the range. The source answers a range of one month; two and three months
+        redirect (302) to ``msgerro=Arithmetic overflow error`` (measured 23/12/2026), so split
+        longer spans into month-sized calls.
     dt_reference : datetime.date, optional
-        The day keying the daily cache; defaults to today.
+        The day keying the daily cache; defaults to today. An empty answer is not kept in the
+        cache while ``dt_end`` reaches this day, since the day may not be published yet.
     path_cache_dir : pathlib.Path, optional
         Directory for the daily cache; defaults to ``$XDG_CACHE_HOME/opendata-debenturescombr``.
     bool_use_cache : bool, optional
@@ -134,24 +156,31 @@ def read_stock_by(
         When ``str_kind`` is not one of the six cuts, ``dt_end`` precedes ``dt_start``, or the
         page does not parse: a changed header, a row that is not four cells wide, a day whose
         categories do not add up to its ``Total do dia``, or an unparsed ``Data do Estoque``
-        block. A refused page is deleted from the cache first, so a retry downloads it again.
-        A header that does not match the cut's raises ``ValueError`` too.
+        block, stock days without the results footer (a cut-off page), a day with categories but
+        not exactly one ``Total do dia`` (or the reverse), a returned ``DATA_DO_ESTOQUE`` outside
+        ``[dt_start, dt_end]`` or a currency other than R$. A refused page is deleted from the
+        cache first, so a retry downloads it again.
     """
     _require_kind(str_kind)
     _require_range(dt_start=dt_start, dt_end=dt_end)
+    dt_day = dt_reference or date.today()
     str_url = _build_url(str_kind, dt_start=dt_start, dt_end=dt_end)
     path_page = download_daily(
         str_url,
         path_cache_dir=resolve_cache_dir(path_cache_dir),
         str_key=f"snd-stock-by-{str_kind.lower()}-{dt_start:%Y%m%d}-{dt_end:%Y%m%d}",
-        dt_reference=dt_reference or date.today(),
+        dt_reference=dt_day,
         str_suffix=".html",
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
     df_stock, bytes_page = _parse_or_evict(
-        path_page, str_first_label=DICT_STOCK_BY_FIRST_LABELS[str_kind]
+        path_page,
+        str_first_label=DICT_STOCK_BY_FIRST_LABELS[str_kind],
+        dt_start=dt_start,
+        dt_end=dt_end,
     )
+    _evict_unsettled_empty(path_page, df_stock=df_stock, bool_unsettled=dt_end >= dt_day)
     return stamp_provenance(
         df_stock,
         str_url=str_url,
