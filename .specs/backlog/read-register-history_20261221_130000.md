@@ -9,4 +9,5 @@ Ledger for `read_defaults`, `read_renegotiations` and `read_daily_journal`.
 - [x] Pin the labels in three contracts; stamp provenance
 - [x] Document the public readers in `docs/api/reference.md`
 - [x] Review round 1: evict the cache on parse failure, refuse a reversed range, a body-less page, a mismatched asset and a malformed journal entry; keep 0x85 bytes in journal text
+- [x] Review round 2: structural markup errors, a page cut inside a table and a blank date raise ValueError and evict the cache
 - [ ] Repactuacoes `evento` filter: no working combination found, not exposed

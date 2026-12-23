@@ -393,3 +393,56 @@ def test_read_daily_journal_malformed_entry_raises() -> None:
     )
     with pytest.raises(ValueError, match="do not match"):
         read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
+
+
+def _stray_close(bytes_page: bytes) -> bytes:
+    """Append a closing ``</table>`` no table opened."""
+    return bytes_page + b"</table>"
+
+
+def _nested_table(bytes_page: bytes) -> bytes:
+    """Open a row of the body table and put another table inside it."""
+    return bytes_page.replace(
+        b'class="Tab10333333">',
+        b'class="Tab10333333"><tr><td><table class="Z"><tr><td>x</td></tr></table></td></tr>',
+        1,
+    )
+
+
+def _cut_inside_table(bytes_page: bytes) -> bytes:
+    """Cut the page after the last complete row, before its table closes."""
+    return bytes_page[: bytes_page.rindex(b"</tr>") + len(b"</tr>")]
+
+
+def _blank_first_date(bytes_page: bytes) -> bytes:
+    """Empty the first date of the body table."""
+    bytes_head, bytes_mark, bytes_body = bytes_page.partition(BYTES_BODY_MARK)
+    bytes_tail = re.sub(rb">\s*\d\d/\d\d/\d{4}\s*<", b"><", bytes_body, count=1)
+    return bytes_head + bytes_mark + bytes_tail
+
+
+@pytest.mark.parametrize(
+    ("fn_read", "str_name"),
+    [(read_defaults, "inadimplencias_r.html"), (read_renegotiations, "repactuacoes_r.html")],
+)
+@pytest.mark.parametrize(
+    "fn_break", [_stray_close, _nested_table, _cut_inside_table, _blank_first_date]
+)
+def test_read_refuses_and_evicts_a_structurally_broken_page(
+    *,
+    fn_read: Callable[..., pd.DataFrame],
+    str_name: str,
+    fn_break: Callable[[bytes], bytes],
+    tmp_path: Path,
+) -> None:
+    """Broken markup or a blank date raises ``ValueError`` and leaves no cached page."""
+    bytes_page = fn_break((PATH_FIXTURES / str_name).read_bytes())
+    with pytest.raises(ValueError, match="."):
+        fn_read(
+            dt_start=DT_START,
+            dt_end=DT_DAY,
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_serve, bytes_body=bytes_page),
+        )
+    assert not list(tmp_path.rglob("snd-*"))

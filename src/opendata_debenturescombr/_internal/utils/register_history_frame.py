@@ -101,6 +101,10 @@ class _TableCollector(HTMLParser):
     def _sink_header(self, list_cells: list[str]) -> None:
         self.list_header.extend(str_cell for str_cell in list_cells if str_cell)
 
+    def is_open(self) -> bool:
+        """Tell whether a table or row was left open."""
+        return bool(self._list_classes) or self._list_cells is not None
+
     def _sink_row(self, list_cells: list[str]) -> None:
         self.list_rows.append(list_cells)
 
@@ -130,10 +134,27 @@ def _check_labels(tuple_found: tuple[str, ...], *, cls_contract: FileContract) -
 
 
 @type_checker
+def _feed(cls_parser: _TableCollector, *, str_html: str) -> None:
+    """Feed a page to the collector, turning its structural failures into ``ValueError``."""
+    try:
+        cls_parser.feed(str_html)
+    except (IndexError, KeyError) as err:
+        raise ValueError(f"result page markup is not the pinned layout: {err!r}") from err
+
+
+@type_checker
+def _check_closed(cls_parser: _TableCollector) -> None:
+    """Raise when a table or row is still open at the end of the page (a cut-off page)."""
+    if cls_parser.is_open():
+        raise ValueError("result page ended inside a table or row")
+
+
+@type_checker
 def _parse_table(bytes_page: bytes, *, cls_contract: FileContract) -> list[list[str]]:
     """Return the body rows of a result page after checking its header labels."""
     cls_parser = _TableCollector()
-    cls_parser.feed(bytes_page.decode(STR_ENCODING))
+    _feed(cls_parser, str_html=bytes_page.decode(STR_ENCODING))
+    _check_closed(cls_parser)
     _check_labels(tuple(cls_parser.list_header), cls_contract=cls_contract)
     if not cls_parser.list_rows:
         raise ValueError(f"{cls_contract.str_name} page has no body rows")
@@ -155,8 +176,11 @@ def _pad(list_rows: list[list[str]], *, int_width: int) -> list[list[str | None]
 
 @type_checker
 def _to_date(ser_text: pd.Series) -> pd.Series:
-    """Parse ``dd/mm/yyyy`` text to ``date`` (any other text raises)."""
-    return pd.to_datetime(ser_text, format="%d/%m/%Y", errors="raise").dt.date
+    """Parse ``dd/mm/yyyy`` text to ``date`` (any other text, blank included, raises)."""
+    ser_date = pd.to_datetime(ser_text, format="%d/%m/%Y", errors="raise")
+    if ser_date.isna().any():
+        raise ValueError("blank date in a history page")
+    return ser_date.dt.date
 
 
 @type_checker
