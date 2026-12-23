@@ -440,6 +440,31 @@ As URLs das exportações, gravadas na coluna `url` de cada linha.
 
 ---
 
+## Módulo: `conversions_swaps`
+
+Lê a exportação "Conversões / Permutas" do SND de <https://www.debentures.com.br>.
+
+### `read_conversions_swaps(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
+
+Baixa a exportação do dia (com cache diário), descarta o preâmbulo e a legenda `NOTAS:`, valida
+as 7 colunas da fonte e devolve uma linha por linha da fonte (a exportação lista só debêntures conversíveis ou permutáveis; a de 2026-12-21 trazia seis linhas, todas de um emissor): `CODIGO_DO_ATIVO`, `NOME_DA_EMPRESA`,
+`INICIO` e `FIM` (`date`), `CLASSE`, `PARIDADE` e `SITUACAO`, seguidas das colunas de
+proveniência `url` e `updated_at`. `FIM` fica vazio quando a fonte diz `Indeterminada`, e
+qualquer célula com `-` fica vazia (na exportação real, `CLASSE`). Cabeçalho com coluna extra, linha de
+largura errada ou data malformada levantam `ValueError` e removem o arquivo do cache.
+
+```python
+from opendata_debenturescombr import read_conversions_swaps
+
+df_conversoes = read_conversions_swaps()
+```
+
+### `URL_CONVERSIONS_SWAPS`
+
+A URL da exportação lida por `read_conversions_swaps`, gravada na coluna `url` de cada linha.
+
+---
+
 ## Adicionando novos módulos
 
 Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:
