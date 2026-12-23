@@ -103,16 +103,20 @@ def _parse_export(path_export: Path) -> pd.DataFrame:
 
 @type_checker
 def _require_rows(df_typed: pd.DataFrame, *, bool_unfiltered: bool) -> pd.DataFrame:
-    """Refuse a zero-row frame from the unfiltered export, which covers the whole registry."""
+    """Refuse a zero-row frame from an undated export, which covers thousands of assets."""
     if bool_unfiltered and df_typed.empty:
-        raise ValueError("SND average term export has no rows without any filter: source broken")
+        raise ValueError("SND average term export has no rows without a date range: source broken")
     return df_typed
 
 
 @type_checker
 def _check_range(*, dt_issue_start: date | None, dt_issue_end: date | None) -> None:
     """Refuse a range whose start falls after its end, before any download."""
-    if dt_issue_start and dt_issue_end and dt_issue_start > dt_issue_end:
+    if (
+        dt_issue_start
+        and dt_issue_end
+        and dt_issue_start.timetuple()[:3] > dt_issue_end.timetuple()[:3]
+    ):
         raise ValueError(f"dt_issue_start {dt_issue_start} is after dt_issue_end {dt_issue_end}")
 
 
@@ -174,7 +178,7 @@ def read_average_term(
     ------
     ValueError
         When ``dt_issue_start`` is after ``dt_issue_end`` (raised before any download), when the
-        export has no rows although no filter was given (the source is broken), has no header
+        export has no rows although no date range was given (the source is broken), has no header
         row, ends mid-line (cut off) or a typed column holds text of another shape. A refused
         export is deleted from the cache first, so a retry downloads it again.
     ContractError
@@ -196,7 +200,7 @@ def read_average_term(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    bool_unfiltered = not any([bool_excluded is not None, dt_issue_start, dt_issue_end])
+    bool_unfiltered = not any([dt_issue_start, dt_issue_end])
     df_typed = _parse_or_evict(path_export, bool_unfiltered=bool_unfiltered)
     return stamp_provenance(
         df_typed,

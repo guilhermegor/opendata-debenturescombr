@@ -356,7 +356,7 @@ funciona: só `dt_issue_start` mantém as emissões a partir dela, só `dt_issue
 (medido ao vivo em 2026-12-23: 677 linhas desde 2026-01-01 e 1.086 até 1999-12-31, nenhuma fora
 do limite). `dt_issue_start` depois de `dt_issue_end` levanta `ValueError` antes de qualquer
 download. Sem filtro a exportação traz o cadastro inteiro (cerca de 10 mil ativos, registrados e
-excluídos); zero linhas sem filtro algum é fonte quebrada: levanta `ValueError` e a exportação é
+excluídos); zero linhas sem intervalo de datas (mesmo com `bool_excluded`: ~4,9 mil registrados e ~5,1 mil excluídos em 2026-12-23) é fonte quebrada: levanta `ValueError` e a exportação é
 removida do cache. As colunas
 seguem os rótulos da fonte em UPPER_SNAKE (`EMISSOR`, `ATIVO`, `DATA_DE_VENCIMENTO`,
 `PRAZO_EM_ANOS_DE_VENCIMENTO`, ...): datas como `date`, prazos em anos como `Decimal`; `-` e

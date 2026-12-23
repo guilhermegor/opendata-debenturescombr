@@ -1,6 +1,6 @@
 """Unit tests for the SND average-term reader (fixture-backed, no network)."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
@@ -259,15 +259,15 @@ def test_read_average_term_evicts_an_export_with_a_malformed_date(tmp_path: Path
 
 
 def test_read_average_term_types_the_columns_of_a_header_only_export(tmp_path: Path) -> None:
-    """A header-only filtered export is no error: zero rows, the dtypes of the populated frame.
+    """A header-only dated export is no error: zero rows, the dtypes of the populated frame.
 
-    The unfiltered export is the whole registry, so there a header-only body is refused (#47).
+    Without a date range the export covers thousands of assets, so there it is refused (#47).
     """
     bytes_full = PATH_FIXTURE.read_bytes()
     bytes_header = b"".join(bytes_full.splitlines(keepends=True)[:7])
     df_full = _read_bytes(bytes_full, path_cache_dir=tmp_path / "full", list_urls=[])
     df_empty = read_average_term(
-        bool_excluded=True,
+        dt_issue_start=date(2026, 1, 1),
         dt_reference=DT_DAY,
         path_cache_dir=tmp_path / "empty",
         fn_download=partial(_record_and_serve, bytes_export=bytes_header, list_urls=[]),
@@ -311,8 +311,6 @@ def test_read_average_term_rejects_an_empty_unfiltered_export_and_evicts_it(
 @pytest.mark.parametrize(
     "dict_filter",
     [
-        {"bool_excluded": False},
-        {"bool_excluded": True},
         {"dt_issue_start": date(2026, 1, 1)},
         {"dt_issue_end": date(1999, 12, 31)},
     ],
@@ -320,7 +318,7 @@ def test_read_average_term_rejects_an_empty_unfiltered_export_and_evicts_it(
 def test_read_average_term_accepts_an_empty_filtered_export(
     tmp_path: Path, *, dict_filter: dict[str, bool | date]
 ) -> None:
-    """A filter can legitimately match nothing: zero rows are not an error there."""
+    """A date range can legitimately match nothing: zero rows are not an error there."""
     df_empty = read_average_term(
         dt_reference=DT_DAY,
         path_cache_dir=tmp_path,
@@ -328,6 +326,38 @@ def test_read_average_term_accepts_an_empty_filtered_export(
         **dict_filter,
     )
     assert len(df_empty) == 0
+
+
+@pytest.mark.parametrize("bool_excluded", [False, True])
+def test_read_average_term_rejects_an_empty_status_only_export(
+    tmp_path: Path, *, bool_excluded: bool
+) -> None:
+    """Either status alone still covers thousands of assets: zero rows is a broken source."""
+    with pytest.raises(ValueError, match="no rows"):
+        read_average_term(
+            bool_excluded=bool_excluded,
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            fn_download=partial(_record_and_serve, bytes_export=_empty_export(), list_urls=[]),
+        )
+
+
+def test_read_average_term_compares_a_range_by_day_not_by_time(tmp_path: Path) -> None:
+    """Two datetimes on one day are a valid range whatever their times."""
+    list_urls = _read_recording(
+        tmp_path,
+        dt_issue_start=datetime(2026, 1, 5, 18, 0),
+        dt_issue_end=datetime(2026, 1, 5, 9, 0),
+    )
+    assert "&dt_ini=05%2F01%2F2026&dt_fim=05%2F01%2F2026&" in list_urls[0]
+
+
+def test_read_average_term_rejects_a_reversed_mixed_datetime_range(tmp_path: Path) -> None:
+    """A datetime start after a plain-date end is rejected as ValueError, not TypeError."""
+    with pytest.raises(ValueError, match="after dt_issue_end"):
+        _read_recording(
+            tmp_path, dt_issue_start=datetime(2026, 2, 1, 0, 0), dt_issue_end=date(2026, 1, 1)
+        )
 
 
 def test_read_average_term_rejects_a_reversed_range_before_any_download(tmp_path: Path) -> None:
@@ -358,10 +388,11 @@ def test_read_average_term_rejects_indeterminada_outside_the_maturity_column(
     tmp_path: Path,
 ) -> None:
     """``Indeterminada`` is excused only in the maturity date, not in the issue date."""
-    str_issue = _fixture_lines()[1][3]
-    bytes_export = PATH_FIXTURE.read_bytes().replace(
-        f"\t{str_issue}\t".encode(), b"\tIndeterminada\t", 1
-    )
+    list_lines = PATH_FIXTURE.read_bytes().splitlines(keepends=True)
+    list_fields = list_lines[7].split(b"\t")
+    list_fields[3] = b"Indeterminada"
+    list_lines[7] = b"\t".join(list_fields)
+    bytes_export = b"".join(list_lines)
     with pytest.raises(ValueError, match="Indeterminada"):
         _read_bytes(bytes_export, path_cache_dir=tmp_path, list_urls=[])
     assert not list(tmp_path.glob("*.txt"))
