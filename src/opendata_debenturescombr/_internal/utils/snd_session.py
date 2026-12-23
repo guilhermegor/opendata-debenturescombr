@@ -2,8 +2,7 @@
 
 ``vencimentosantecipados_e.asp`` returns 500 unless the same session first POSTed
 ``vencimentosantecipados_r.asp`` with the dates: the ``ASPSESSIONID`` cookie that POST sets
-carries the query. The URLs are package constants, never user input, so the SSRF guard of
-``http_downloader`` is not repeated here.
+carries the query.
 """
 
 from __future__ import annotations
@@ -58,6 +57,9 @@ def download_primed(
     int_timeout_s: int = _TIMEOUT_SECONDS,
 ) -> Path:
     """POST the priming form, then fetch ``str_url`` with the cookie it set.
+
+    The URLs are package constants, never user input, so the SSRF guard of ``http_downloader``
+    (and its redirect refusal) is not repeated here.
 
     Parameters
     ----------

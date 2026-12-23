@@ -415,7 +415,9 @@ o mesmo cookie. Colunas: `DATA_DA_DECLARACOES` e `DATA_EMISSAO` como `date`, `VO
 `ESTOQUE_EM_R` como `Decimal`, `ATIVO`, `EMISSOR` e `UNIDADE_MONETARIA` como texto, seguidas das
 colunas de proveniência. A linha final `Total` da fonte é descartada. O filtro `dt_start`/`dt_end`
 incide sobre a data da declaração (não a de emissão); `dt_end` anterior a `dt_start` levanta
-`ValueError` antes de qualquer download. Intervalo com datas futuras é rejeitado pela fonte (HTTP
+`ValueError` antes de qualquer download, assim como `datetime` misturado com `date`. Uma exportação
+sem a linha final `Total` (download cortado numa fronteira de linha) ou com linha de largura diferente
+do cabeçalho levanta `ValueError` e é removida do cache; as aspas não são interpretadas. Intervalo com datas futuras é rejeitado pela fonte (HTTP
 500, `OSError`); intervalo passado sem resultado devolve o quadro vazio, com as colunas tipadas.
 
 ```python
@@ -431,8 +433,10 @@ df_antecipados = read_early_maturities(dt_start=date(2000, 1, 1), dt_end=date(20
 Lê "Registros Excluídos". A fonte filtra por mês (`MM/AAAA`), então apenas mês e ano das datas
 valem. Colunas: `DATA_DE_SAIDA` como `date`, `ATIVO`, `EMISSOR` e `MOTIVO` como texto (`MOTIVO` vem
 em branco na maioria das linhas), seguidas das colunas de proveniência. O filtro incide sobre o mês
-da data de saída; mês final anterior ao inicial levanta `ValueError`, e a fonte rejeita meses
-futuros.
+da data de saída; mês final anterior ao inicial, `datetime` misturado com `date` ou linha de
+largura diferente do cabeçalho levantam `ValueError`, e a fonte rejeita meses futuros. Falha de
+transporte, status 5xx ou download menor que o `Content-Length` levantam `OSError`; status abaixo
+de 500 (4xx) levanta `RuntimeError`.
 
 ### `URL_EARLY_MATURITIES` e `URL_EXCLUDED_REGISTRATIONS`
 

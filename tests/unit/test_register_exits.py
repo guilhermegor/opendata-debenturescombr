@@ -2,13 +2,14 @@
 
 from collections.abc import Iterator
 import contextlib
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import shutil
 import threading
+from urllib import parse
 
 import pandas as pd
 import pytest
@@ -33,6 +34,8 @@ PATH_FIXTURES = Path(__file__).parent.parent / "fixtures" / "register_exits"
 PATH_EARLY = PATH_FIXTURES / "vencimentosantecipados_e.txt"
 PATH_EXCLUDED = PATH_FIXTURES / "registrosexcluidos_e.txt"
 PATH_EXCLUDED_EMPTY = PATH_FIXTURES / "registrosexcluidos_e_empty.txt"
+PATH_PRIME_POPULATED = PATH_FIXTURES / "vencimentosantecipados_r_populated.html"
+PATH_PRIME_EMPTY = PATH_FIXTURES / "vencimentosantecipados_r_empty.html"
 STR_LABEL_EARLY = "Data da Declarações"
 STR_LABEL_EXCLUDED = "Data de Saída"
 DT_DAY = date(2026, 12, 21)
@@ -137,8 +140,14 @@ def test_read_early_maturities_drops_the_total_line(tmp_path: Path) -> None:
 
 
 def test_read_early_maturities_types_the_dates(tmp_path: Path) -> None:
-    """Declaration and issue dates are ``date``."""
-    assert isinstance(_read_early(tmp_path)["DATA_DA_DECLARACOES"].iloc[0], date)
+    """Declaration and issue dates are the exact ``date`` of the first fixture row."""
+    list_row = _data_rows(path_fixture=PATH_EARLY, str_first_label=STR_LABEL_EARLY)[0]
+    df_early = _read_early(tmp_path)
+    assert (
+        df_early["DATA_DA_DECLARACOES"].iloc[0]
+        == datetime.strptime(list_row[0], "%d/%m/%Y").date()
+    )
+    assert df_early["DATA_EMISSAO"].iloc[0] == datetime.strptime(list_row[3], "%d/%m/%Y").date()
 
 
 def test_read_early_maturities_parses_the_issued_volume_as_decimal(tmp_path: Path) -> None:
@@ -185,8 +194,12 @@ def test_read_excluded_registrations_keeps_one_row_per_asset(tmp_path: Path) -> 
 
 
 def test_read_excluded_registrations_types_the_exit_date(tmp_path: Path) -> None:
-    """``Data de Saída`` is a ``date``."""
-    assert isinstance(_read_excluded(tmp_path)["DATA_DE_SAIDA"].iloc[0], date)
+    """``Data de Saída`` is the exact ``date`` of the first fixture row."""
+    list_row = _data_rows(path_fixture=PATH_EXCLUDED, str_first_label=STR_LABEL_EXCLUDED)[0]
+    assert (
+        _read_excluded(tmp_path)["DATA_DE_SAIDA"].iloc[0]
+        == datetime.strptime(list_row[0], "%d/%m/%Y").date()
+    )
 
 
 def test_read_excluded_registrations_reads_a_blank_reason_as_missing(tmp_path: Path) -> None:
@@ -219,12 +232,21 @@ def test_read_excluded_registrations_keeps_the_columns_when_empty(tmp_path: Path
 class _PrimedHandler(BaseHTTPRequestHandler):
     """Local stand-in for the SND: the export answers 500 until the priming POST set a cookie."""
 
+    list_forms: list[dict[str, list[str]]] = []  # noqa: RUF012 -- test double, reset per test
+
     def do_POST(self) -> None:  # noqa: N802
-        """Hand out the session cookie; say "no results" when the form asks for 2099."""
+        """Record the form and answer with the real priming page for its range.
+
+        A 2099 range gets the real "no results" page, a 2098 one a real results page with a
+        cookie the export refuses (the source answers 500 there), any other a working session.
+        """
         bytes_form = self.rfile.read(int(self.headers["Content-Length"]))
-        bytes_page = "Não existe resposta".encode("latin-1") if b"2099" in bytes_form else b"ok"
+        self.list_forms.append(parse.parse_qs(bytes_form.decode(), keep_blank_values=True))
+        path_page = PATH_PRIME_EMPTY if b"2099" in bytes_form else PATH_PRIME_POPULATED
+        bytes_page = path_page.read_bytes()
+        str_cookie = "bad" if b"2098" in bytes_form else "abc"
         self.send_response(200)
-        self.send_header("Set-Cookie", "ASPSESSIONID=abc; path=/")
+        self.send_header("Set-Cookie", f"ASPSESSIONID={str_cookie}; path=/")
         self.send_header("Content-Length", str(len(bytes_page)))
         self.end_headers()
         self.wfile.write(bytes_page)
@@ -359,7 +381,13 @@ def _write_bytes(*, bytes_body: bytes, str_url: str, path_dest: Path) -> Path:
 
 def _early_header_only() -> bytes:
     """Return the synthetic export the primed download writes for an empty range."""
-    return "\t".join(CONTRACT_EARLY_MATURITIES.tuple_required).encode(STR_SND_ENCODING)
+    return _early_export(str_rows="")
+
+
+def _early_export(*, str_rows: str) -> bytes:
+    """Return a header, the given CRLF-prefixed rows and the closing ``Total`` line."""
+    str_header = "\t".join(CONTRACT_EARLY_MATURITIES.tuple_required)
+    return f"{str_header}{str_rows}\r\nTotal\t0,00".encode(STR_SND_ENCODING)
 
 
 def _read_early_bytes(tmp_path: Path, *, bytes_export: bytes) -> pd.DataFrame:
@@ -389,34 +417,42 @@ def test_read_early_maturities_empty_export_has_zero_rows(tmp_path: Path) -> Non
     assert len(_read_early_bytes(tmp_path, bytes_export=_early_header_only())) == 0
 
 
-def test_read_early_maturities_empty_export_keeps_the_date_column_typed(tmp_path: Path) -> None:
-    """A zero-row frame parses its date column too, so it is ``object`` like a populated one."""
-    assert (
-        _read_early_bytes(tmp_path, bytes_export=_early_header_only())["DATA_EMISSAO"].dtype
-        == "object"
+def test_read_early_maturities_one_row_has_exact_dates_and_decimals(tmp_path: Path) -> None:
+    """Parsing ran: dates are ``date`` values and volumes exact ``Decimal`` values."""
+    df_one = _read_early_bytes(
+        tmp_path,
+        bytes_export=_early_export(
+            str_rows="\r\n02/03/2001\tABC1\tEMI\t04/05/1999\tR$\t1.234.567,89\t0,50"
+        ),
     )
+    assert df_one.loc[0, ["DATA_DA_DECLARACOES", "DATA_EMISSAO"]].tolist() == [
+        date(2001, 3, 2),
+        date(1999, 5, 4),
+    ]
+    assert df_one.loc[0, ["VOLUME_EMITIDO", "ESTOQUE_EM_R"]].tolist() == [
+        Decimal("1234567.89"),
+        Decimal("0.50"),
+    ]
 
 
-def test_read_early_maturities_empty_export_keeps_the_decimal_column_typed(
-    tmp_path: Path,
-) -> None:
-    """A zero-row frame parses its decimal columns too."""
+def test_read_early_maturities_empty_export_has_no_declaration_dates(tmp_path: Path) -> None:
+    """A zero-row frame still has the date column, with no values."""
     assert (
-        _read_early_bytes(tmp_path, bytes_export=_early_header_only())["VOLUME_EMITIDO"].dtype
-        == "object"
+        _read_early_bytes(tmp_path, bytes_export=_early_header_only())["DATA_EMISSAO"].tolist()
+        == []
     )
 
 
 def test_read_early_maturities_unparsable_date_is_refused(tmp_path: Path) -> None:
     """A date cell of another shape raises."""
-    bytes_bad = _early_header_only() + b"\r\nnot-a-date\tA\tB\t01/01/2000\tR$\t1,00\t0,00"
+    bytes_bad = _early_export(str_rows="\r\nnot-a-date\tA\tB\t01/01/2000\tR$\t1,00\t0,00")
     with pytest.raises(ValueError):  # noqa: PT011
         _read_early_bytes(tmp_path, bytes_export=bytes_bad)
 
 
 def test_read_early_maturities_unparsable_date_evicts_the_cached_export(tmp_path: Path) -> None:
     """The refused export is deleted so the next call downloads again."""
-    bytes_bad = _early_header_only() + b"\r\nnot-a-date\tA\tB\t01/01/2000\tR$\t1,00\t0,00"
+    bytes_bad = _early_export(str_rows="\r\nnot-a-date\tA\tB\t01/01/2000\tR$\t1,00\t0,00")
     with contextlib.suppress(ValueError):
         _read_early_bytes(tmp_path, bytes_export=bytes_bad)
     assert not list(tmp_path.rglob("*.txt"))
@@ -502,3 +538,151 @@ def test_read_excluded_registrations_days_of_one_month_are_not_reversed(tmp_path
         fn_download=_serve(path_fixture=PATH_EXCLUDED, list_urls=[]),
     )
     assert len(df_month) > 0
+
+
+def test_read_early_maturities_without_the_total_line_is_refused(tmp_path: Path) -> None:
+    """An export cut at a row boundary lacks its closing ``Total`` line and raises."""
+    bytes_cut = _early_export(
+        str_rows="\r\n02/03/2001\tABC1\tEMI\t04/05/1999\tR$\t1,00\t0,00"
+    ).rsplit(b"\r\n", 1)[0]
+    with pytest.raises(ValueError, match="closing Total line"):
+        _read_early_bytes(tmp_path, bytes_export=bytes_cut)
+
+
+def test_read_early_maturities_without_the_total_line_evicts_the_export(tmp_path: Path) -> None:
+    """The cut export is deleted so the next call downloads again."""
+    bytes_cut = _early_export(
+        str_rows="\r\n02/03/2001\tABC1\tEMI\t04/05/1999\tR$\t1,00\t0,00"
+    ).rsplit(b"\r\n", 1)[0]
+    with contextlib.suppress(ValueError):
+        _read_early_bytes(tmp_path, bytes_export=bytes_cut)
+    assert not list(tmp_path.rglob("*.txt"))
+
+
+def test_read_early_maturities_short_row_is_refused(tmp_path: Path) -> None:
+    """``read_table`` pads a narrow row with blanks; the reader refuses it instead."""
+    with pytest.raises(ValueError, match=r"differ in width.*\[2, 6\]"):
+        _read_early_bytes(
+            tmp_path, bytes_export=_early_export(str_rows="\r\n02/03/2001\tABC1\tEMI")
+        )
+
+
+def test_read_excluded_registrations_short_row_is_refused(tmp_path: Path) -> None:
+    """A row narrower than the header raises, not a row of missing values."""
+    bytes_short = "Data de Saída\tAtivo\tEmissor\tMotivo\r\n03/01/2020\tA\r\n".encode(
+        STR_SND_ENCODING
+    )
+    with pytest.raises(ValueError, match=r"differ in width.*\[1, 3\]"):
+        _read_excluded_bytes(tmp_path, bytes_export=bytes_short)
+
+
+def test_read_excluded_registrations_stray_quote_does_not_merge_rows(tmp_path: Path) -> None:
+    """The source has no quoting: a lone ``"`` stays in the issuer and the next row survives."""
+    bytes_quote = (
+        'Data de Saída\tAtivo\tEmissor\tMotivo\r\n03/01/2020\tA\tEMI "X\tM\r\n'
+        "04/01/2020\tB\tEMI2\tN\r\n"
+    ).encode(STR_SND_ENCODING)
+    df_quote = _read_excluded_bytes(tmp_path, bytes_export=bytes_quote)
+    assert df_quote["EMISSOR"].tolist() == ['EMI "X', "EMI2"]
+    assert df_quote["ATIVO"].tolist() == ["A", "B"]
+
+
+def test_read_early_maturities_mixed_datetime_and_date_is_refused(tmp_path: Path) -> None:
+    """A ``datetime`` start with a ``date`` end is a ``ValueError``, not a ``TypeError``."""
+    with pytest.raises(ValueError, match="not a mix"):
+        read_early_maturities(
+            dt_start=datetime(2020, 1, 1), dt_end=date(2020, 2, 1), path_cache_dir=tmp_path
+        )
+
+
+def test_read_excluded_registrations_mixed_datetime_and_date_is_refused(tmp_path: Path) -> None:
+    """The same mix is refused by the monthly reader."""
+    with pytest.raises(ValueError, match="not a mix"):
+        read_excluded_registrations(
+            dt_start=date(2020, 1, 1), dt_end=datetime(2020, 2, 1), path_cache_dir=tmp_path
+        )
+
+
+def test_read_early_maturities_excluding_asks_op_exc_false(tmp_path: Path) -> None:
+    """``bool_include_excluded=False`` reaches the URL as ``op_exc=False``."""
+    list_urls: list[str] = []
+    read_early_maturities(
+        dt_start=date(2000, 1, 1),
+        dt_end=DT_DAY,
+        bool_include_excluded=False,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_serve(path_fixture=PATH_EARLY, list_urls=list_urls),
+    )
+    assert list_urls == [
+        f"{URL_EARLY_MATURITIES}?op_exc=False&emissor=&ativo=&dt_ini=01/01/2000&dt_fim=21/12/2026"
+    ]
+
+
+@pytest.fixture
+def list_primed_forms() -> list[dict[str, list[str]]]:
+    """Reset and expose the priming forms the stand-in server received."""
+    _PrimedHandler.list_forms.clear()
+    return _PrimedHandler.list_forms
+
+
+@pytest.mark.allow_network
+def test_read_early_maturities_priming_post_carries_the_query(
+    *,
+    tmp_path: Path,
+    str_local_base: str,
+    monkeypatch: pytest.MonkeyPatch,
+    list_primed_forms: list[dict[str, list[str]]],
+) -> None:
+    """The priming POST body holds exactly the dates and filters of the export URL."""
+    monkeypatch.setattr(register_exits, "URL_EARLY_MATURITIES", f"{str_local_base}/e")
+    monkeypatch.setattr(register_exits, "_URL_EARLY_MATURITIES_PRIME", f"{str_local_base}/r")
+    read_early_maturities(
+        dt_start=date(2000, 1, 1),
+        dt_end=DT_DAY,
+        bool_include_excluded=False,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+    )
+    assert list_primed_forms == [
+        {
+            "op_exc": ["False"],
+            "emissor": [""],
+            "ativo": [""],
+            "dt_ini": ["01/01/2000"],
+            "dt_fim": ["21/12/2026"],
+        }
+    ]
+
+
+@pytest.mark.allow_network
+def test_read_early_maturities_no_results_page_reads_as_an_empty_frame(
+    *, tmp_path: Path, str_local_base: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real "no results" priming page ends in a zero-row frame, export never fetched."""
+    monkeypatch.setattr(register_exits, "URL_EARLY_MATURITIES", f"{str_local_base}/e")
+    monkeypatch.setattr(register_exits, "_URL_EARLY_MATURITIES_PRIME", f"{str_local_base}/r")
+    df_none = read_early_maturities(
+        dt_start=date(2099, 1, 1),
+        dt_end=date(2099, 2, 1),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+    )
+    assert len(df_none) == 0
+
+
+@pytest.mark.allow_network
+def test_read_early_maturities_export_500_after_a_results_page_raises_and_caches_nothing(
+    *, tmp_path: Path, str_local_base: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Priming answers 200 with a real results page, the export 500: ``OSError``, no cache."""
+    monkeypatch.setattr(register_exits, "URL_EARLY_MATURITIES", f"{str_local_base}/e")
+    monkeypatch.setattr(register_exits, "_URL_EARLY_MATURITIES_PRIME", f"{str_local_base}/r")
+    with pytest.raises(OSError, match="500"):
+        read_early_maturities(
+            dt_start=date(2098, 1, 1),
+            dt_end=date(2098, 2, 1),
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+        )
+    assert not [path_file for path_file in tmp_path.rglob("*") if path_file.is_file()]
