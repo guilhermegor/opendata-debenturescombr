@@ -135,8 +135,7 @@ def read_stock_by(
         page does not parse: a changed header, a row that is not four cells wide, a day whose
         categories do not add up to its ``Total do dia``, or an unparsed ``Data do Estoque``
         block. A refused page is deleted from the cache first, so a retry downloads it again.
-    ContractError
-        When the header does not match the pinned contract; the page is evicted the same way.
+        A header that does not match the cut's raises ``ValueError`` too.
     """
     _require_kind(str_kind)
     _require_range(dt_start=dt_start, dt_end=dt_end)
