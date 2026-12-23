@@ -150,8 +150,10 @@ def test_commission_registration_date_is_a_date(df_commission: pd.DataFrame) -> 
 def test_commission_volume_is_an_exact_decimal(df_commission: pd.DataFrame) -> None:
     """The decimal comma is read as the exact decimal the source writes."""
     str_raw = _body_lines(PATH_COMMISSION, str_first_label=STR_FIRST_LABEL_COMMISSION)[1][12]
-    assert df_commission["VOLUME_EM_MOEDA_DA_EMISSAO"].iloc[0] == Decimal(
-        str_raw.replace(".", "").replace(",", ".")
+    decimal_volume = df_commission["VOLUME_EM_MOEDA_DA_EMISSAO"].iloc[0]
+    assert (type(decimal_volume), decimal_volume) == (
+        Decimal,
+        Decimal(str_raw.replace(".", "").replace(",", ".")),
     )
 
 
@@ -181,6 +183,17 @@ def test_destination_names_the_class_columns_after_both_labels(
     } <= set(df_destination.columns)
 
 
+def test_destination_investor_class_pair_holds_the_exact_source_counts(
+    df_destination: pd.DataFrame,
+) -> None:
+    """``AGRU12`` has 1.608 subscribers holding 253.118 under the first investor class."""
+    str_class = "PESSOAS_FISICAS_PUBLICO_EM_GERAL"
+    ser_row = df_destination.set_index("ATIVO").loc[
+        "AGRU12", [f"{str_class}_QUANTIDADE_DE_SUBSCRITORES", f"{str_class}_QUANTIDADE_SUBSCRITA"]
+    ]
+    assert ser_row.tolist() == [1608, 253118]
+
+
 def test_destination_counts_are_nullable_integers(df_destination: pd.DataFrame) -> None:
     """Counts written with ``.`` thousands separators become ``Int64``."""
     assert str(df_destination["QUANTIDADE_EMITIDA"].dtype) == "Int64"
@@ -202,8 +215,10 @@ def test_destination_turns_the_dash_placeholder_into_missing(
 def test_destination_nominal_value_is_an_exact_decimal(df_destination: pd.DataFrame) -> None:
     """``10.000,000000`` is read as the exact decimal it writes."""
     str_raw = _body_lines(PATH_DESTINATION, str_first_label=STR_FIRST_LABEL_DESTINATION)[2][3]
-    assert df_destination["VALOR_NOMINAL_NA_DATA_DE_EMISSAO"].iloc[0] == Decimal(
-        str_raw.replace(".", "").replace(",", ".")
+    decimal_nominal = df_destination["VALOR_NOMINAL_NA_DATA_DE_EMISSAO"].iloc[0]
+    assert (type(decimal_nominal), decimal_nominal) == (
+        Decimal,
+        Decimal(str_raw.replace(".", "").replace(",", ".")),
     )
 
 
@@ -226,7 +241,8 @@ def test_programs_keep_one_row_per_program(df_programs: pd.DataFrame) -> None:
 def test_programs_volume_is_an_exact_decimal(df_programs: pd.DataFrame) -> None:
     """The volume is a ``Decimal``, never a float."""
     str_raw = _body_lines(PATH_PROGRAMS, str_first_label=STR_FIRST_LABEL_PROGRAMS)[1][3]
-    assert df_programs["VOLUME_TOTAL"].iloc[0] == Decimal(str_raw)
+    decimal_volume = df_programs["VOLUME_TOTAL"].iloc[0]
+    assert (type(decimal_volume), decimal_volume) == (Decimal, Decimal(str_raw))
 
 
 def test_commission_thousands_grouped_volume_keeps_its_magnitude(
@@ -234,8 +250,10 @@ def test_commission_thousands_grouped_volume_keeps_its_magnitude(
 ) -> None:
     """``155.659,00`` is read as 155659.00: the dot is a thousands group, not a decimal mark."""
     str_raw = _body_lines(PATH_COMMISSION, str_first_label=STR_FIRST_LABEL_COMMISSION)[-1][12]
-    assert df_commission["VOLUME_EM_MOEDA_DA_EMISSAO"].iloc[-1] == Decimal(
-        str_raw.replace(".", "").replace(",", ".")
+    decimal_volume = df_commission["VOLUME_EM_MOEDA_DA_EMISSAO"].iloc[-1]
+    assert (type(decimal_volume), decimal_volume) == (
+        Decimal,
+        Decimal(str_raw.replace(".", "").replace(",", ".")),
     )
 
 
@@ -391,3 +409,77 @@ def test_destination_with_only_its_first_header_row_is_refused(tmp_path: Path) -
         _read_bytes(
             "destination", bytes_export=bytes_one_row, path_cache_dir=tmp_path, list_urls=[]
         )
+
+
+@pytest.mark.parametrize(
+    ("str_kind", "bytes_old", "bytes_new"),
+    [
+        ("commission", b"399,98", b"399,9x"),
+        ("destination", b"10.000,000000", b"10.000,00x"),
+        ("programs", b"1300000000", b"13000x0000"),
+    ],
+)
+def test_placement_readers_evict_an_export_with_a_malformed_decimal(
+    *, str_kind: str, bytes_old: bytes, bytes_new: bytes, tmp_path: Path
+) -> None:
+    """A decimal cell of another shape raises and leaves nothing cached, per reader."""
+    bytes_good = _DICT_READERS[str_kind][1].read_bytes()
+    with pytest.raises(ValueError):  # noqa: PT011 -- the message is pandas' or decimal's own
+        _read_bytes(
+            str_kind,
+            bytes_export=bytes_good.replace(bytes_old, bytes_new, 1),
+            path_cache_dir=tmp_path,
+            list_urls=[],
+        )
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_destination_refuses_a_count_with_bad_thousands_grouping(tmp_path: Path) -> None:
+    """``300.000`` written ``30.0`` is refused rather than read as 300."""
+    bytes_bad = PATH_DESTINATION.read_bytes().replace(b"\t300.000\t", b"\t30.0\t", 1)
+    with pytest.raises(ValueError, match="grouped in thousands"):
+        _read_bytes("destination", bytes_export=bytes_bad, path_cache_dir=tmp_path, list_urls=[])
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_destination_accepts_an_ungrouped_count(tmp_path: Path) -> None:
+    """``300.000`` written ``300000`` still reads as 300000 (no separator, nothing to group)."""
+    bytes_ok = PATH_DESTINATION.read_bytes().replace(b"\t300.000\t", b"\t300000\t", 1)
+    df_read = _read_bytes(
+        "destination", bytes_export=bytes_ok, path_cache_dir=tmp_path, list_urls=[]
+    )
+    assert df_read["QUANTIDADE_EMITIDA"].iloc[1] == 300000
+
+
+def test_programs_refuse_data_under_an_unnamed_column(tmp_path: Path) -> None:
+    """A trailing cell with data under a header-less column is not silently dropped."""
+    bytes_bad = PATH_PROGRAMS.read_bytes().replace(b"Volume Total\r\n", b"Volume Total\t\r\n", 1)
+    bytes_bad = bytes_bad.replace(b"1300000000\r\n", b"1300000000\tstray\r\n", 1)
+    with pytest.raises(ValueError, match="unnamed column"):
+        _read_bytes("programs", bytes_export=bytes_bad, path_cache_dir=tmp_path, list_urls=[])
+    assert not list(tmp_path.glob("*.txt"))
+
+
+def test_programs_log_the_padding_rows_they_drop(
+    *, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A row with only its first cell filled is dropped, and the count is logged."""
+    bytes_padded = PATH_PROGRAMS.read_bytes() + b"PADDING\r\n"
+    with caplog.at_level("WARNING"):
+        df_read = _read_bytes(
+            "programs", bytes_export=bytes_padded, path_cache_dir=tmp_path, list_urls=[]
+        )
+    assert (
+        "dropped 1 padding row(s)" in caplog.text,
+        "PADDING" in set(df_read["PROGRAMA_DISTRIBUICAO"]),
+    ) == (True, False)
+
+
+def test_programs_header_only_export_logs_a_zero_row_warning(
+    *, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A zero-row result is cached but flagged, so an emptied export is visible."""
+    bytes_header = b"".join(PATH_PROGRAMS.read_bytes().splitlines(keepends=True)[:3])
+    with caplog.at_level("WARNING"):
+        _read_bytes("programs", bytes_export=bytes_header, path_cache_dir=tmp_path, list_urls=[])
+    assert "holds no rows" in caplog.text

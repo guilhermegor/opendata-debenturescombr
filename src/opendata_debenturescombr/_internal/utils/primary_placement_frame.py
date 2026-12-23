@@ -14,6 +14,7 @@ thousands separator (``Int64``), and blank cells and the ``-`` placeholder are m
 from __future__ import annotations
 
 from collections.abc import Callable
+import logging
 
 import pandas as pd
 
@@ -27,7 +28,9 @@ from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
+_LOGGER = logging.getLogger(__name__)
 _STR_SEP = "\t"
+_STR_GROUPED_INTEGER = r"(?:\d+|\d{1,3}(?:\.\d{3})+)"
 _INT_HEADER_ROWS = 2
 TUPLE_COMMISSION_DATE_COLS = ("DATA_DE_REGISTRO_CVM",)
 TUPLE_COMMISSION_DECIMAL_COLS = (
@@ -98,7 +101,13 @@ def merge_destination_header(bytes_body: bytes) -> bytes:
 
 @type_checker
 def _to_integer(ser_text: pd.Series) -> pd.Series:
-    """Parse counts written with ``.`` as thousands separator to ``Int64`` (else raises)."""
+    """Parse counts written with ``.`` as thousands separator to ``Int64`` (else raises).
+
+    Ungrouped digits (``1608``) pass; every separator must introduce a group of exactly three
+    digits, so ``12.5`` is refused rather than read as 125.
+    """
+    if not ser_text.str.fullmatch(_STR_GROUPED_INTEGER, na=True).all():
+        raise ValueError("SND primary placement count is not grouped in thousands")
     return pd.to_numeric(ser_text.str.replace(".", "", regex=False), errors="raise").astype(
         "Int64"
     )
@@ -111,21 +120,41 @@ def _rename(str_label: str) -> str:
 
 
 @type_checker
+def _drop_unnamed(df_raw: pd.DataFrame) -> pd.DataFrame:
+    """Drop the ``Unnamed: N`` columns a trailing tab creates, refusing one that holds data."""
+    bool_unnamed = df_raw.columns.str.startswith("Unnamed:")
+    if df_raw.loc[:, bool_unnamed].apply(_clean_text).notna().to_numpy().any():
+        raise ValueError("SND primary placement export has data under an unnamed column")
+    return df_raw.loc[:, ~bool_unnamed]
+
+
+@type_checker
+def _drop_padding(df_text: pd.DataFrame) -> pd.DataFrame:
+    """Drop the rows with no cell beyond the first (padding, not records), logging the count."""
+    bool_record = df_text.iloc[:, 1:].notna().any(axis=1)
+    int_dropped = int((~bool_record).sum())
+    if int_dropped:
+        _LOGGER.warning("SND primary placement export: dropped %d padding row(s)", int_dropped)
+    return df_text[bool_record].reset_index(drop=True)
+
+
+@type_checker
 def _normalise(
     *, df_raw: pd.DataFrame, dict_parsers: dict[str, Callable[[pd.Series], pd.Series]]
 ) -> pd.DataFrame:
     """Rename to UPPER_SNAKE, clean the text, drop padding, apply the parsers.
 
-    A trailing tab makes pandas read an ``Unnamed: N`` empty column, and a row with no cell
-    beyond the first is padding, not a record: both are dropped. The frame is built column by
-    column because ``DataFrame.apply`` returns a zero-row frame unchanged, which would leave a
-    header-only export with raw text dtypes.
+    A trailing tab makes pandas read an ``Unnamed: N`` empty column, dropped once checked
+    empty; a row with no cell beyond the first is padding, not a record, dropped and counted
+    in a warning so a layout change that empties real rows is visible. The frame is built
+    column by column because ``DataFrame.apply`` returns a zero-row frame unchanged, which
+    would leave a header-only export with raw text dtypes.
     """
-    df_named = df_raw.loc[:, ~df_raw.columns.str.startswith("Unnamed:")]
+    df_named = _drop_unnamed(df_raw)
     df_text = pd.DataFrame(
         {_rename(str_col): _clean_text(df_named[str_col]) for str_col in df_named.columns}
     )
-    df_rows = df_text[df_text.iloc[:, 1:].notna().any(axis=1)].reset_index(drop=True)
+    df_rows = _drop_padding(df_text)
     return pd.DataFrame(
         {
             str_col: dict_parsers.get(str_col, _identity)(df_rows[str_col])
