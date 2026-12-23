@@ -26,6 +26,9 @@ PATH_FIXTURES = Path(__file__).parent.parent / "fixtures" / "register_history"
 DT_DAY = date(2026, 12, 21)
 DT_START = date(2000, 1, 1)
 BYTES_BODY_MARK = b'class="Tab10333333">'
+BYTES_NOTICE_TRAP = (
+    b'<script>var s = "N\xe3o existe resposta";</script><!-- N\xe3o existe resposta -->'
+)
 
 
 def _copy_fixture(str_url: str, *, str_name: str, path_dest: Path, int_timeout_s: int = 0) -> Path:
@@ -395,6 +398,12 @@ def test_read_daily_journal_malformed_entry_raises() -> None:
         read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
 
 
+def _in_body(bytes_page: bytes, *, fn_edit: Callable[[bytes], bytes]) -> bytes:
+    """Apply an edit to the body table only (the part after its opening tag)."""
+    bytes_head, bytes_mark, bytes_body = bytes_page.partition(BYTES_BODY_MARK)
+    return bytes_head + bytes_mark + fn_edit(bytes_body)
+
+
 def _stray_close(bytes_page: bytes) -> bytes:
     """Append a closing ``</table>`` no table opened."""
     return bytes_page + b"</table>"
@@ -410,15 +419,51 @@ def _nested_table(bytes_page: bytes) -> bytes:
 
 
 def _cut_inside_table(bytes_page: bytes) -> bytes:
-    """Cut the page after the last complete row, before its table closes."""
-    return bytes_page[: bytes_page.rindex(b"</tr>") + len(b"</tr>")]
+    """Cut the page after the last complete row of the result table, before it closes."""
+    return _in_body(
+        bytes_page,
+        fn_edit=lambda bytes_body: bytes_body[
+            : bytes_body.rindex(b"</tr>", 0, bytes_body.index(b"</table>")) + len(b"</tr>")
+        ],
+    )
 
 
 def _blank_first_date(bytes_page: bytes) -> bytes:
     """Empty the first date of the body table."""
-    bytes_head, bytes_mark, bytes_body = bytes_page.partition(BYTES_BODY_MARK)
-    bytes_tail = re.sub(rb">\s*\d\d/\d\d/\d{4}\s*<", b"><", bytes_body, count=1)
-    return bytes_head + bytes_mark + bytes_tail
+    return _in_body(
+        bytes_page,
+        fn_edit=lambda bytes_body: re.sub(rb">\s*\d\d/\d\d/\d{4}\s*<", b"><", bytes_body, count=1),
+    )
+
+
+def _missing_row_close(bytes_page: bytes) -> bytes:
+    """Drop the first ``</tr>`` of the body table, so the next ``<tr>`` opens inside a row."""
+    return _in_body(bytes_page, fn_edit=lambda bytes_body: bytes_body.replace(b"</tr>", b"", 1))
+
+
+def _missing_row_open(bytes_page: bytes) -> bytes:
+    """Drop the first ``<tr>`` of the body table, leaving its cells without a row."""
+    return _in_body(
+        bytes_page, fn_edit=lambda bytes_body: re.sub(rb"<tr\b[^>]*>", b"", bytes_body, count=1)
+    )
+
+
+def _bogus_section(bytes_page: bytes) -> bytes:
+    """Insert a ``<![`` marked section the standard-library parser asserts on."""
+    return bytes_page.replace(b"<body", b"<![bogus]><body", 1)
+
+
+def _serve_page(
+    fn_read: Callable[..., pd.DataFrame], *, bytes_page: bytes, tmp_path: Path
+) -> pd.DataFrame:
+    """Read a page body through a public reader, with the cache in ``tmp_path``."""
+    return fn_read(
+        dt_start=DT_START,
+        dt_end=DT_DAY,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_serve, bytes_body=bytes_page),
+    )
 
 
 @pytest.mark.parametrize(
@@ -426,23 +471,197 @@ def _blank_first_date(bytes_page: bytes) -> bytes:
     [(read_defaults, "inadimplencias_r.html"), (read_renegotiations, "repactuacoes_r.html")],
 )
 @pytest.mark.parametrize(
-    "fn_break", [_stray_close, _nested_table, _cut_inside_table, _blank_first_date]
+    ("fn_break", "str_match"),
+    [
+        (_stray_close, "not the pinned layout"),
+        (_nested_table, "opened before the previous one closed"),
+        (_cut_inside_table, "ended inside a table or row"),
+        (_blank_first_date, "blank date"),
+        (_missing_row_close, "opened before the previous one closed"),
+        (_missing_row_open, "outside any row"),
+        (_bogus_section, "not the pinned layout"),
+    ],
 )
 def test_read_refuses_and_evicts_a_structurally_broken_page(
     *,
     fn_read: Callable[..., pd.DataFrame],
     str_name: str,
     fn_break: Callable[[bytes], bytes],
+    str_match: str,
     tmp_path: Path,
 ) -> None:
     """Broken markup or a blank date raises ``ValueError`` and leaves no cached page."""
     bytes_page = fn_break((PATH_FIXTURES / str_name).read_bytes())
-    with pytest.raises(ValueError, match="."):
+    with pytest.raises(ValueError, match=str_match):
+        _serve_page(fn_read, bytes_page=bytes_page, tmp_path=tmp_path)
+    assert not list(tmp_path.rglob("snd-*"))
+
+
+@pytest.mark.parametrize(
+    ("fn_read", "str_name"),
+    [(read_defaults, "inadimplencias_r.html"), (read_renegotiations, "repactuacoes_r.html")],
+)
+def test_read_ignores_the_notice_phrase_in_a_script_when_rows_exist(
+    *, fn_read: Callable[..., pd.DataFrame], str_name: str, tmp_path: Path
+) -> None:
+    """The phrase in a script or comment never turns a page with rows into an empty frame."""
+    bytes_page = (
+        (PATH_FIXTURES / str_name)
+        .read_bytes()
+        .replace(
+            b"<body",
+            BYTES_NOTICE_TRAP + b"<body",
+            1,
+        )
+    )
+    df_plain = fn_read(
+        dt_start=DT_START,
+        dt_end=DT_DAY,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_copy_fixture, str_name=str_name),
+    )
+    assert len(_serve_page(fn_read, bytes_page=bytes_page, tmp_path=tmp_path / "other")) == len(
+        df_plain
+    )
+
+
+def test_read_defaults_notice_phrase_outside_the_visible_text_is_not_a_notice(
+    tmp_path: Path,
+) -> None:
+    """A matching header with no rows and the phrase only in a script or comment raises."""
+    bytes_page = (PATH_FIXTURES / "inadimplencias_r.html").read_bytes()
+    bytes_page = bytes_page.replace(b"Tab10333333", b"Renamed").replace(
+        b"<body",
+        BYTES_NOTICE_TRAP + b"<body",
+        1,
+    )
+    with pytest.raises(ValueError, match="no body rows and no notice"):
+        _serve_page(read_defaults, bytes_page=bytes_page, tmp_path=tmp_path)
+
+
+def test_read_renegotiations_no_answer_page_is_an_empty_frame(tmp_path: Path) -> None:
+    """The renegotiations "Não existe resposta" page reads as zero rows, columns kept."""
+    df_read = _read("repactuacoes_r_vazio.html", tmp_path=tmp_path, fn_read=read_renegotiations)
+    assert df_read.empty
+    assert list(df_read.columns[:4]) == [
+        "DATA_DE_REPACTUACAO",
+        "ATIVO",
+        "DELIBERACAO",
+        "INFERIDO_CODIGO_DO_ATIVO",
+    ]
+
+
+def test_read_defaults_excluded_assets_filter_reaches_the_url(tmp_path: Path) -> None:
+    """``bool_include_excluded=False`` asks for ``op_exc=False``; the default asks ``True``."""
+    df_read = read_defaults(
+        dt_start=DT_START,
+        dt_end=DT_DAY,
+        bool_include_excluded=False,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_copy_fixture, str_name="inadimplencias_r.html"),
+    )
+    assert df_read["url"].iloc[0] == (
+        f"{URL_DEFAULTS}?op_exc=False&emissor=&ativo=&dt_ini=01/01/2000&dt_fim=21/12/2026"
+    )
+
+
+def test_read_renegotiations_literal_url(tmp_path: Path) -> None:
+    """The renegotiations request carries ``op_exc=Nada`` and the dd/mm/yyyy range."""
+    df_read = _read("repactuacoes_r.html", tmp_path=tmp_path, fn_read=read_renegotiations)
+    assert df_read["url"].iloc[0] == (
+        "https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/"
+        "repactuacoes_r.asp?op_exc=Nada&emissor=&ativo=&dt_ini=01/01/2000&dt_fim=21/12/2026"
+    )
+
+
+@pytest.mark.parametrize(
+    ("fn_read", "str_name"),
+    [(read_defaults, "inadimplencias_r.html"), (read_renegotiations, "repactuacoes_r.html")],
+)
+def test_read_refuses_and_evicts_dates_outside_the_requested_range(
+    *, fn_read: Callable[..., pd.DataFrame], str_name: str, tmp_path: Path
+) -> None:
+    """A page whose dates fall before ``dt_start`` raises and leaves no cached page."""
+    with pytest.raises(ValueError, match="dates outside"):
         fn_read(
-            dt_start=DT_START,
+            dt_start=date(2010, 1, 1),
             dt_end=DT_DAY,
             dt_reference=DT_DAY,
             path_cache_dir=tmp_path,
-            fn_download=partial(_serve, bytes_body=bytes_page),
+            fn_download=partial(_copy_fixture, str_name=str_name),
         )
     assert not list(tmp_path.rglob("snd-*"))
+
+
+def test_read_renegotiations_range_bounds_are_inclusive(tmp_path: Path) -> None:
+    """A range whose ends are the first and last returned dates is accepted."""
+    df_read = read_renegotiations(
+        dt_start=date(2000, 2, 1),
+        dt_end=DT_DAY,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_copy_fixture, str_name="repactuacoes_r.html"),
+    )
+    assert df_read["DATA_DE_REPACTUACAO"].min() == date(2000, 2, 1)
+
+    """An ``ATIVO`` cell lacking `` - CODE`` raises instead of becoming the asset code."""
+
+
+def test_read_defaults_refuses_an_asset_cell_without_a_code(tmp_path: Path) -> None:
+    """An ``ATIVO`` cell lacking `` - CODE`` raises instead of becoming the asset code."""
+    bytes_page = re.sub(
+        rb"LORENZ\s+- LORZ12",
+        b"LORENZ",
+        (PATH_FIXTURES / "inadimplencias_r.html").read_bytes(),
+        count=1,
+    )
+    with pytest.raises(ValueError, match="not EMITTER - CODE"):
+        _serve_page(read_defaults, bytes_page=bytes_page, tmp_path=tmp_path)
+    assert not list(tmp_path.rglob("snd-*"))
+
+
+def test_read_renegotiations_keeps_a_0x85_byte_in_a_cell(tmp_path: Path) -> None:
+    """A latin-1 ``0x85`` in an HTML cell is data, not whitespace squeezed away."""
+    bytes_page = (
+        (PATH_FIXTURES / "repactuacoes_r.html")
+        .read_bytes()
+        .replace(b"RCA - 13/01/2000", b"RCA\x85 - 13/01/2000", 1)
+    )
+    df_read = _serve_page(read_renegotiations, bytes_page=bytes_page, tmp_path=tmp_path)
+    assert df_read["DELIBERACAO"].iloc[0] == "RCA\x85 - 13/01/2000"
+
+
+_BYTES_JOURNAL_HEAD = (
+    b"Diario\r\n\r\nAtivo     :\tABCD11\r\n"
+    b"S\xe9rie     :\t001\tSitua\xe7\xe3o  :\tX\tCrit\xe9rio de C\xe1lculo :\tY\r\n\r\n"
+)
+
+
+def test_read_daily_journal_keeps_inner_quotes_verbatim() -> None:
+    """``"A" e "B"`` keeps its wrapping quotes instead of becoming ``A" e "B``."""
+    bytes_export = _BYTES_JOURNAL_HEAD + b'Data      :\t01/02/2003\r\nTexto     :\r\n"A" e "B"\r\n'
+    df_read = read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
+    assert df_read["TEXTO"].iloc[0] == '"A" e "B"'
+
+
+def test_read_daily_journal_refuses_a_second_asset_block() -> None:
+    """A second ``Ativo`` header would label its entries with the first asset, so it raises."""
+    bytes_export = (
+        _BYTES_JOURNAL_HEAD
+        + b'Data      :\t01/02/2003\r\nTexto     :\r\n"um"\r\n\r\n'
+        + _BYTES_JOURNAL_HEAD.replace(b"ABCD11", b"EFGH12")
+        + b'Data      :\t01/03/2003\r\nTexto     :\r\n"dois"\r\n'
+    )
+    with pytest.raises(ValueError, match="more than one asset block"):
+        read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
+
+
+def test_read_daily_journal_data_tab_line_inside_the_text_fails_loudly() -> None:
+    """Documented limit: a free-text line starting ``Data`` + tab reads as a header."""
+    bytes_export = _BYTES_JOURNAL_HEAD + (
+        b'Data      :\t01/02/2003\r\nTexto     :\r\n"linha\r\nData:\tnao e cabecalho\r\n"\r\n'
+    )
+    with pytest.raises(ValueError, match="do not match"):
+        read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))

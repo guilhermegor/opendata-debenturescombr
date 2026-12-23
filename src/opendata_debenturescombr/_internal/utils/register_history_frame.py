@@ -6,6 +6,13 @@ helper for both). ``diario_e.asp`` is a latin-1 text export of ``Label :<TAB>val
 followed by ``Data`` / ``Texto`` pairs. A page answering "Não existe resposta" (or an empty
 export) is an empty frame, never an error; any other page without rows means the layout changed
 and raises.
+
+Encoding: the pages declare ``iso-8859-1`` but also carry stray UTF-8 bytes in comments, which a
+strict Windows-1252 decode refuses, so everything is decoded as latin-1; only ASCII whitespace
+and the no-break space are collapsed, so a ``0x85`` byte in a cell survives as data.
+
+Known limit of the journal: a free-text line that itself starts with ``Data`` or ``Ativo``
+followed by a tab cannot be told from a header, so such an export raises instead of parsing.
 """
 
 from __future__ import annotations
@@ -22,7 +29,6 @@ from opendata_debenturescombr._internal.utils.typing import type_checker
 STR_ENCODING = "latin-1"
 _STR_HEADER_CLASS = "Ver10666666_cab"
 _STR_BODY_CLASS = "Tab10333333"
-_BYTES_NO_ANSWER = "Não existe resposta".encode(STR_ENCODING)
 _INT_DEFAULT_DATE_WIDTH = 2
 _INT_DEFAULT_ASSET_WIDTH = 5
 _INT_RENEGOTIATION_WIDTH = 4
@@ -36,12 +42,16 @@ _RE_FIRST_ENTRY = re.compile(r"^Data[ ]*:\t", re.MULTILINE)
 _STR_NO_ANSWER = "Não existe resposta"
 _STR_LINE_SPACE = " \t\r\n"
 _STR_CODE_SEPARATOR = " - "
+_INT_QUOTES_AROUND_TEXT = 2
+_RE_SPACE = re.compile(r"[ \t\r\n\f\v\xa0]+")
+_RE_ASSET_FIELD = re.compile(r"^Ativo[ ]*:\t", re.MULTILINE)
+_RE_ASSET_CELL = re.compile(r".* - [A-Za-z0-9]+")
 
 
 @type_checker
 def _squeeze(str_text: str) -> str:
-    """Collapse every whitespace run to one space and trim the ends."""
-    return " ".join(str_text.split())
+    """Collapse every run of ASCII whitespace or no-break spaces to one space and trim."""
+    return _RE_SPACE.sub(" ", str_text).strip(" ")
 
 
 class _TableCollector(HTMLParser):
@@ -51,14 +61,23 @@ class _TableCollector(HTMLParser):
         super().__init__()
         self.list_header: list[str] = []
         self.list_rows: list[list[str]] = []
+        self.bool_notice = False
+        self._int_skipped = 0
         self._list_classes: list[str] = []
         self._list_cells: list[str] | None = None
         self._dict_start = {
             "table": self._open_table,
             "tr": self._open_row,
             "td": self._open_cell,
+            "script": self._skip_open,
+            "style": self._skip_open,
         }
-        self._dict_end = {"table": self._close_table, "tr": self._close_row}
+        self._dict_end = {
+            "table": self._close_table,
+            "tr": self._close_row,
+            "script": self._skip_close,
+            "style": self._skip_close,
+        }
         self._dict_sink = {_STR_HEADER_CLASS: self._sink_header, _STR_BODY_CLASS: self._sink_row}
 
     def handle_starttag(  # noqa: PLR0917 -- overrides the HTMLParser signature
@@ -72,9 +91,16 @@ class _TableCollector(HTMLParser):
         self._dict_end.get(tag, self._ignore)({})
 
     def handle_data(self, data: str) -> None:
-        """Append text to the current cell, when inside one."""
+        """Append text to the current cell, and note the no-result notice in visible text."""
         if self._list_cells:
             self._list_cells[-1] += data
+        self.bool_notice |= not self._int_skipped and _STR_NO_ANSWER in _squeeze(data)
+
+    def _skip_open(self, dict_attrs: dict[str, str | None]) -> None:
+        self._int_skipped += 1
+
+    def _skip_close(self, dict_attrs: dict[str, str | None]) -> None:
+        self._int_skipped = max(self._int_skipped - 1, 0)
 
     def _ignore(self, dict_attrs: dict[str, str | None]) -> None:
         """Ignore a tag the page layout does not use for data."""
@@ -85,13 +111,26 @@ class _TableCollector(HTMLParser):
     def _close_table(self, dict_attrs: dict[str, str | None]) -> None:
         self._list_classes.pop()
 
+    def _in_sink_table(self) -> bool:
+        return bool(self._list_classes) and self._list_classes[-1] in self._dict_sink
+
     def _open_row(self, dict_attrs: dict[str, str | None]) -> None:
-        if self._list_classes and self._list_classes[-1] in self._dict_sink:
+        self._require_row_closed()
+        if self._in_sink_table():
             self._list_cells = []
 
+    def _require_row_closed(self) -> None:
+        if self._list_cells is not None:
+            raise ValueError("a row opened before the previous one closed")
+
     def _open_cell(self, dict_attrs: dict[str, str | None]) -> None:
+        self._require_row_open()
         if self._list_cells is not None:
             self._list_cells.append("")
+
+    def _require_row_open(self) -> None:
+        if self._list_cells is None and self._in_sink_table():
+            raise ValueError("a cell sits outside any row of the result table")
 
     def _close_row(self, dict_attrs: dict[str, str | None]) -> None:
         if self._list_cells is not None:
@@ -110,23 +149,6 @@ class _TableCollector(HTMLParser):
 
 
 @type_checker
-def is_empty_answer(bytes_page: bytes) -> bool:
-    """Tell whether a page or export carries no data (blank, or "Não existe resposta").
-
-    Parameters
-    ----------
-    bytes_page : bytes
-        The response body as served.
-
-    Returns
-    -------
-    bool
-        ``True`` for a blank body or the source's no-result message.
-    """
-    return not bytes_page.strip() or _BYTES_NO_ANSWER in bytes_page
-
-
-@type_checker
 def _check_labels(tuple_found: tuple[str, ...], *, cls_contract: FileContract) -> None:
     """Raise when the labels read differ from the pinned contract."""
     if tuple_found != cls_contract.tuple_required:
@@ -138,7 +160,7 @@ def _feed(cls_parser: _TableCollector, *, str_html: str) -> None:
     """Feed a page to the collector, turning its structural failures into ``ValueError``."""
     try:
         cls_parser.feed(str_html)
-    except (IndexError, KeyError) as err:
+    except (IndexError, KeyError, AssertionError) as err:
         raise ValueError(f"result page markup is not the pinned layout: {err!r}") from err
 
 
@@ -150,15 +172,29 @@ def _check_closed(cls_parser: _TableCollector) -> None:
 
 
 @type_checker
-def _parse_table(bytes_page: bytes, *, cls_contract: FileContract) -> list[list[str]]:
-    """Return the body rows of a result page after checking its header labels."""
+def _check_rows_or_notice(cls_parser: _TableCollector, *, cls_contract: FileContract) -> None:
+    """Raise when a page with the pinned header has no body rows and no visible notice."""
+    if not cls_parser.list_rows and not cls_parser.bool_notice:
+        raise ValueError(f"{cls_contract.str_name} page has no body rows and no notice")
+
+
+@type_checker
+def _parse_markup(bytes_page: bytes, *, cls_contract: FileContract) -> list[list[str]]:
+    """Parse a result page, check its header, and accept "no rows" only with the notice."""
     cls_parser = _TableCollector()
     _feed(cls_parser, str_html=bytes_page.decode(STR_ENCODING))
     _check_closed(cls_parser)
     _check_labels(tuple(cls_parser.list_header), cls_contract=cls_contract)
-    if not cls_parser.list_rows:
-        raise ValueError(f"{cls_contract.str_name} page has no body rows")
+    _check_rows_or_notice(cls_parser, cls_contract=cls_contract)
     return cls_parser.list_rows
+
+
+@type_checker
+def _parse_table(bytes_page: bytes, *, cls_contract: FileContract) -> list[list[str]]:
+    """Return the body rows of a result page; none for a blank body or the no-result notice."""
+    if not bytes_page.strip():
+        return []
+    return _parse_markup(bytes_page, cls_contract=cls_contract)
 
 
 @type_checker
@@ -185,7 +221,15 @@ def _to_date(ser_text: pd.Series) -> pd.Series:
 
 @type_checker
 def _asset_code(ser_asset: pd.Series) -> pd.Series:
-    """Return the code after the last ``" - "`` of ``EMITTER - CODE`` (emitters hold dashes)."""
+    """Return the code after the last ``" - "`` of ``EMITTER - CODE`` (emitters hold dashes).
+
+    Raises
+    ------
+    ValueError
+        When a cell is not ``EMITTER - CODE`` with an alphanumeric code.
+    """
+    if not ser_asset.str.fullmatch(_RE_ASSET_CELL).all():
+        raise ValueError("an ATIVO cell is not EMITTER - CODE")
     return ser_asset.str.rsplit(_STR_CODE_SEPARATOR, n=1).str[-1]
 
 
@@ -235,9 +279,9 @@ def parse_defaults(bytes_page: bytes, *, cls_contract: FileContract) -> pd.DataF
         When the header changed, a row has an unknown width or an asset has no date above it.
     """
     tuple_columns = ("INFERIDO_DATA", "ATIVO", "MOTIVO", "INFERIDO_CODIGO_DO_ATIVO")
-    if is_empty_answer(bytes_page):
-        return _empty_frame(tuple_columns)
     list_rows = _parse_table(bytes_page, cls_contract=cls_contract)
+    if not list_rows:
+        return _empty_frame(tuple_columns)
     _check_widths(
         list_rows, set_widths=frozenset({_INT_DEFAULT_DATE_WIDTH, _INT_DEFAULT_ASSET_WIDTH})
     )
@@ -276,9 +320,9 @@ def parse_renegotiations(bytes_page: bytes, *, cls_contract: FileContract) -> pd
         When the header changed or a row has an unknown width.
     """
     tuple_columns = ("DATA_DE_REPACTUACAO", "ATIVO", "DELIBERACAO", "INFERIDO_CODIGO_DO_ATIVO")
-    if is_empty_answer(bytes_page):
-        return _empty_frame(tuple_columns)
     list_rows = _parse_table(bytes_page, cls_contract=cls_contract)
+    if not list_rows:
+        return _empty_frame(tuple_columns)
     _check_widths(list_rows, set_widths=frozenset({_INT_RENEGOTIATION_WIDTH}))
     df_rows = pd.DataFrame(list_rows, columns=range(_INT_RENEGOTIATION_WIDTH))
     return pd.DataFrame(
@@ -293,10 +337,23 @@ def parse_renegotiations(bytes_page: bytes, *, cls_contract: FileContract) -> pd
 
 @type_checker
 def _unquote(str_text: str) -> str:
-    """Trim a journal text and drop the pair of quotes the source sometimes wraps it in."""
+    """Trim a journal text and drop the pair of quotes the source wraps it in.
+
+    A text with a quote inside keeps its wrapping quotes: ``"A" e "B"`` gives no way to tell
+    the wrapper from the content, and dropping them would corrupt it into ``A" e "B``.
+    """
     str_trimmed = str_text.strip(_STR_LINE_SPACE)
-    bool_quoted = str_trimmed[:1] == str_trimmed[-1:] == '"'
+    bool_quoted = str_trimmed[:1] == str_trimmed[-1:] == '"' and (
+        str_trimmed.count('"') == _INT_QUOTES_AROUND_TEXT
+    )
     return str_trimmed[1:-1].strip(_STR_LINE_SPACE) if bool_quoted else str_trimmed
+
+
+@type_checker
+def _check_single_asset(str_text: str) -> None:
+    """Raise when the export holds more than one ``Ativo`` header (it would be mislabelled)."""
+    if len(_RE_ASSET_FIELD.findall(str_text)) > 1:
+        raise ValueError("daily journal holds more than one asset block")
 
 
 @type_checker
@@ -308,6 +365,7 @@ def _split_journal(str_text: str) -> tuple[list[tuple[str, str]], list[tuple[str
     ValueError
         When the export has no ``Data`` / ``Texto`` entry.
     """
+    _check_single_asset(str_text)
     cls_first = _RE_FIRST_ENTRY.search(str_text)
     list_entries = _RE_JOURNAL_ENTRY.findall(str_text)
     if cls_first is None or len(list_entries) != len(_RE_FIRST_ENTRY.findall(str_text)):
