@@ -72,8 +72,9 @@ def require_row_width(bytes_body: bytes, *, str_encoding: str) -> None:
     ------
     ValueError
         When a data row has fewer cells than the pinned columns, more cells than the header
-        line, or data past its last pinned column. Empty lines are skipped; a line of spaces or
-        tabs only is a row, left to :func:`normalise_conversions_swaps` to reject.
+        line, or data past its last pinned column. Empty lines are skipped; a line of spaces only
+        is a one-cell row and fails here, while a tab-only line of acceptable width passes and is
+        rejected for its missing asset code by :func:`require_asset_code`.
     """
     list_lines = [bytes_line.decode(str_encoding) for bytes_line in bytes_body.splitlines()]
     int_header_cells = len(list_lines[0].split("\t"))

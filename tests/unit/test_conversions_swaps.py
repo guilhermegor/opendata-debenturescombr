@@ -344,13 +344,18 @@ def test_read_conversions_swaps_keeps_a_stray_quote_inside_its_cell(tmp_path: Pa
 
 
 @pytest.mark.parametrize(
-    "str_line", ["\t\t\t\t\t\t", "   ", "-\tEMP\t01/11/2002\t\t-\tx\tRegistrado"]
+    ("str_line", "str_message"),
+    [
+        ("\t\t\t\t\t\t", "without an asset code"),
+        ("   ", "unexpected width"),
+        ("-\tEMP\t01/11/2002\t\t-\tx\tRegistrado", "without an asset code"),
+    ],
 )
 def test_read_conversions_swaps_rejects_a_row_without_an_asset_code(
-    *, tmp_path: Path, str_line: str
+    *, tmp_path: Path, str_line: str, str_message: str
 ) -> None:
     """Tab-only, spaces-only and ``-`` code rows are rejected and the cache is evicted."""
-    with pytest.raises(ValueError, match="SND conversions and swaps row"):
+    with pytest.raises(ValueError, match=str_message):
         _read_text(_STR_HEAD + str_line + "\r\n", path_cache=tmp_path)
     assert not list(tmp_path.glob("*.txt"))
 
