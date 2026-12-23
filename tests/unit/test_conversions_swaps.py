@@ -280,3 +280,13 @@ def test_read_conversions_swaps_keeps_typed_columns_when_empty(tmp_path: Path) -
     """A header-only export is an empty frame that still has every column."""
     df_out = _read_text(_STR_HEAD + "NOTAS: x\r\n", path_cache=tmp_path)
     assert (len(df_out), "CODIGO_DO_ATIVO" in df_out.columns) == (0, True)
+
+
+def test_read_conversions_swaps_keeps_a_latin1_next_line_byte_inside_a_cell(
+    tmp_path: Path,
+) -> None:
+    """Byte ``0x85`` in a text cell is not a line break."""
+    df_out = _read_text(
+        _STR_HEAD + _STR_ROW.format(fim="").replace("EMP", "A\x85B"), path_cache=tmp_path
+    )
+    assert df_out["NOME_DA_EMPRESA"].iloc[0] == "A\x85B"

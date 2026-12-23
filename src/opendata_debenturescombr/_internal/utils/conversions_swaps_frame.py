@@ -59,7 +59,7 @@ def require_row_width(bytes_body: bytes, *, str_encoding: str) -> None:
     ValueError
         When a non-blank data row has fewer cells than the header or data past its last column.
     """
-    list_lines = bytes_body.decode(str_encoding).splitlines()[1:]
+    list_lines = [bytes_line.decode(str_encoding) for bytes_line in bytes_body.splitlines()[1:]]
     if any(_is_misshapen(str_line) for str_line in list_lines if str_line.strip()):
         raise ValueError("SND conversions and swaps row of unexpected width")
 
