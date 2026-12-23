@@ -20,6 +20,7 @@ from opendata_debenturescombr._internal.config.contracts import (
 )
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr._internal.utils.snd_session import download_primed
+from opendata_debenturescombr._internal.utils.tabular_reader import ContractError
 from opendata_debenturescombr.register_exits import (
     URL_EARLY_MATURITIES,
     URL_EXCLUDED_REGISTRATIONS,
@@ -434,6 +435,21 @@ def test_read_excluded_registrations_extra_header_column_evicts_the_export(
     """The export with another header is deleted from the cache."""
     bytes_bad = "Data de Saída\tAtivo\tEmissor\tMotivo\tExtra\r\n".encode(STR_SND_ENCODING)
     with contextlib.suppress(ValueError):
+        _read_excluded_bytes(tmp_path, bytes_export=bytes_bad)
+    assert not list(tmp_path.rglob("*.txt"))
+
+
+def test_read_excluded_registrations_missing_column_is_a_contract_error(tmp_path: Path) -> None:
+    """A renamed or dropped required column raises ``ContractError``."""
+    bytes_bad = "Data de Saída\tAtivo\tEmissor\tRazão\r\n".encode(STR_SND_ENCODING)
+    with pytest.raises(ContractError):
+        _read_excluded_bytes(tmp_path, bytes_export=bytes_bad)
+
+
+def test_read_excluded_registrations_missing_column_evicts_the_export(tmp_path: Path) -> None:
+    """The export that failed the contract is deleted from the cache."""
+    bytes_bad = "Data de Saída\tAtivo\tEmissor\tRazão\r\n".encode(STR_SND_ENCODING)
+    with contextlib.suppress(ContractError):
         _read_excluded_bytes(tmp_path, bytes_export=bytes_bad)
     assert not list(tmp_path.rglob("*.txt"))
 

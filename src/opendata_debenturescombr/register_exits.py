@@ -40,7 +40,7 @@ from opendata_debenturescombr._internal.utils.register_exits_frame import (
 )
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr._internal.utils.snd_session import download_primed
-from opendata_debenturescombr._internal.utils.tabular_reader import read_table
+from opendata_debenturescombr._internal.utils.tabular_reader import ContractError, read_table
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -104,7 +104,7 @@ def _read_export(
         df_typed = fn_normalise(
             _read_text_frame(bytes_export=bytes_export, cls_contract=cls_contract)
         )
-    except ValueError:
+    except (ValueError, ContractError):
         path_export.unlink(missing_ok=True)
         raise
     return df_typed, bytes_export
@@ -186,8 +186,10 @@ def read_early_maturities(
     Raises
     ------
     ValueError
-        When ``dt_end`` precedes ``dt_start``, the header differs from the contract or a typed
-        cell has another shape (the cached export is then evicted).
+        When ``dt_end`` precedes ``dt_start``, the header has an extra column or a typed cell
+        has another shape (the cached export is then evicted).
+    ContractError
+        When a required column is missing from the header (evicted too).
     OSError
         On a transport failure or a download cut short of its ``Content-Length``.
     """
@@ -275,8 +277,10 @@ def read_excluded_registrations(
     Raises
     ------
     ValueError
-        When the month of ``dt_end`` precedes that of ``dt_start``, the header differs from the
-        contract or a date cell has another shape (the cached export is then evicted).
+        When the month of ``dt_end`` precedes that of ``dt_start``, the header has an extra
+        column or a date cell has another shape (the cached export is then evicted).
+    ContractError
+        When a required column is missing from the header (evicted too).
     """
     _require_range(dt_start=dt_start.replace(day=1), dt_end=dt_end.replace(day=1))
     str_url = f"{URL_EXCLUDED_REGISTRATIONS}?mes_ini={dt_start:%m/%Y}&mes_fim={dt_end:%m/%Y}"
