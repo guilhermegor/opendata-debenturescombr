@@ -280,6 +280,13 @@ O leitor recusa com `ValueError` (e apaga o arquivo do cache) uma exportação c
 cada, nessa ordem; com uma linha de cabeçalho `Emissores/Ativos/Situação` fora de um bloco recém-aberto;
 com um bloco cortado ou seguido de um novo nome antes do seu cabeçalho; ou, em
 `read_instituicoes_depositarias`, sem nenhum bloco de participante além das linhas de ativos iniciais.
+O título só casa em fronteira de palavra (`Título` não aceita `TítuloExtra`).
+
+Limites: um download cortado é recusado pela checagem de `Content-Length` do download compartilhado
+(as quatro exportações declaram o tamanho, medido em 2026-12-23), mesmo quando o corte cai numa
+quebra de linha. Um cabeçalho de ativos renomeado depois de um bloco perdido (sem nome e contato) é
+uma linha de dois tabs como qualquer ativo e é lido como ativo do participante anterior; distingui-lo
+exigiria adivinhar o que é rótulo e o que é emissor, então o leitor não tenta.
 
 ```python
 from opendata_debenturescombr import read_agentes_fiduciarios

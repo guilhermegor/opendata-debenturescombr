@@ -19,6 +19,10 @@ Evidence for the columns, from the files measured on 2026-12-21:
 - The instituições depositárias export opens with a run of asset rows before any name line;
   those rows have no participant and keep ``INFERIDO_PARTICIPANTE`` empty rather than guess.
   Even then the export must hold at least one participant block, or it is refused.
+- Known limit: a header row renamed *after* a lost name and contact block is a two-tab line like
+  any asset row, so it is read as an asset of the previous participant. Telling it apart would
+  mean guessing which cell text is a label and which an issuer, so the parser does not try.
+  A cut download is caught earlier, by the ``Content-Length`` check of the downloader.
 
 The first non-blank line is the report title and must be a name line that opens with the title
 the reader expects (:func:`parse_participants`); a page that is not an export fails there.
@@ -236,7 +240,8 @@ def _check_title(str_text: str, *, str_title: str) -> None:
         The decoded export.
     str_title : str
         The title the register opens with (accents, case and trailing text such as the
-        coordenadores timestamp are ignored).
+        coordenadores timestamp are ignored); the match ends at a word boundary, so
+        ``RELACAO_DE_X`` does not accept ``RELACAO_DE_XYZ``.
 
     Raises
     ------
@@ -244,8 +249,9 @@ def _check_title(str_text: str, *, str_title: str) -> None:
         When the first non-blank line is not a name line that starts with the title.
     """
     str_first = next((str_line for str_line in str_text.split("\n") if _clean(str_line)), "")
-    str_head = upper_snake(str_first)[: len(upper_snake(str_title))]
-    if (_kind(str_first), str_head) != ("name", upper_snake(str_title)):
+    str_want = upper_snake(str_title)
+    is_title = f"{upper_snake(str_first)}_".startswith(f"{str_want}_")
+    if (_kind(str_first), is_title) != ("name", True):
         raise ValueError(f"participant export: unexpected title line of kind {_kind(str_first)!r}")
 
 
@@ -396,7 +402,7 @@ def _check_end(cls_state: _State) -> None:
     _check_pending_name(cls_state)
     _check_header_done(cls_state)
     if cls_state.bool_need_block:
-        raise ValueError("participant export: no participant block, only unowned asset rows")
+        raise ValueError("participant export: no participant block")
 
 
 @type_checker
