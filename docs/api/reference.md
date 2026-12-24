@@ -444,7 +444,7 @@ registros excluídos. Intervalo sem resultado devolve um quadro vazio (com as co
 
 Lê "Vencimentos Antecipados". A fonte só responde dentro de uma sessão preparada por um POST em
 `vencimentosantecipados_r.asp` com as mesmas datas (`dd/mm/aaaa`); o leitor faz os dois passos com
-o mesmo cookie. Colunas: `DATA_DA_DECLARACOES` e `DATA_EMISSAO` como `date`, `VOLUME_EMITIDO` e
+o mesmo cookie e recusa qualquer redirecionamento (`OSError`; `download_file` levanta `RuntimeError` nesse caso). Colunas: `DATA_DA_DECLARACOES` e `DATA_EMISSAO` como `date`, `VOLUME_EMITIDO` e
 `ESTOQUE_EM_R` como `Decimal`, `ATIVO`, `EMISSOR` e `UNIDADE_MONETARIA` como texto, seguidas das
 colunas de proveniência. A linha final `Total` da fonte é descartada. O filtro `dt_start`/`dt_end`
 incide sobre a data da declaração (não a de emissão); `dt_end` anterior a `dt_start` levanta
@@ -467,7 +467,11 @@ Lê "Registros Excluídos". A fonte filtra por mês (`MM/AAAA`), então apenas m
 valem. Colunas: `DATA_DE_SAIDA` como `date`, `ATIVO`, `EMISSOR` e `MOTIVO` como texto (`MOTIVO` vem
 em branco na maioria das linhas), seguidas das colunas de proveniência. O filtro incide sobre o mês
 da data de saída; mês final anterior ao inicial, `datetime` misturado com `date` ou linha de
-largura diferente do cabeçalho levantam `ValueError`, e a fonte rejeita meses futuros. Esta exportação não tem linha final, então um corte em fronteira de linha só é detectado pelo `Content-Length` (e não é, se a fonte não o enviar). Falha de
+largura diferente do cabeçalho levantam `ValueError`, e a fonte rejeita meses futuros. Esta exportação não tem linha final, então um corte em fronteira de linha só é detectado pelo
+`Content-Length` (ou pelo `http.client`, em transferência em blocos), e não é se a fonte não enviar
+nenhum dos dois; um corte dentro da última célula (`MOTIVO`) mantém o número de tabulações da linha,
+então a checagem de largura também não o vê. Linha só de tabulações levanta `ValueError`, e o erro de
+largura informa a primeira linha divergente e a largura do cabeçalho. Falha de
 transporte, status 5xx ou download menor que o `Content-Length` levantam `OSError`; status abaixo
 de 500 (4xx) levanta `RuntimeError`.
 

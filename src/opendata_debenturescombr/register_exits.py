@@ -246,7 +246,7 @@ def read_early_maturities(
     str_url = f"{URL_EARLY_MATURITIES}?{parse.urlencode(dict_form, safe='/')}"
     df_typed, bytes_export = _read_export(
         str_url=str_url,
-        str_key=f"snd-early-maturities-{dt_start:%Y%m%d}-{dt_end:%Y%m%d}-{str_op_exc}",
+        str_key=f"snd-early-maturities-v2-{dt_start:%Y%m%d}-{dt_end:%Y%m%d}-{str_op_exc}",
         fn_normalise=partial(
             normalise_typed,
             tuple_date_cols=TUPLE_EARLY_DATE_COLS,
@@ -291,8 +291,9 @@ def read_excluded_registrations(
     Source: https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/registrosexcluidos_e.asp
 
     Unlike the early-maturities export, this one has no closing line, so a cut at a row boundary
-    is caught only by the ``Content-Length`` check, and not at all when the source sends neither
-    that header nor chunked framing.
+    is caught only by the ``Content-Length`` check (or by ``http.client`` on chunked framing), and
+    not at all when the source sends neither. A cut inside the last ``MOTIVO`` cell keeps the
+    tab count of the row, so the width check cannot see it either.
 
     Parameters
     ----------

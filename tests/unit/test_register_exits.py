@@ -221,12 +221,21 @@ def test_read_excluded_registrations_reads_the_notice_as_an_empty_frame(tmp_path
 
 def test_read_excluded_registrations_keeps_the_columns_when_empty(tmp_path: Path) -> None:
     """An empty read still carries every source column, so callers can concatenate."""
-    assert list(_read_excluded(tmp_path, path_fixture=PATH_EXCLUDED_EMPTY).columns[:4]) == [
+    df_empty = _read_excluded(tmp_path, path_fixture=PATH_EXCLUDED_EMPTY)
+    assert list(df_empty.columns) == [
         "DATA_DE_SAIDA",
         "ATIVO",
         "EMISSOR",
         "MOTIVO",
+        "url",
+        "updated_at",
+        "source_key",
+        "package_version",
+        "ingestion_run_id",
+        "content_hash",
     ]
+    assert str(df_empty["updated_at"].dtype) == "datetime64[ns, UTC]"
+    assert df_empty.empty
 
 
 class _PrimedHandler(BaseHTTPRequestHandler):
@@ -579,7 +588,7 @@ def test_read_early_maturities_without_the_total_line_evicts_the_export(tmp_path
 
 def test_read_early_maturities_short_row_is_refused(tmp_path: Path) -> None:
     """``read_table`` pads a narrow row with blanks; the reader refuses it instead."""
-    with pytest.raises(ValueError, match=r"differ in width.*\[2, 6\]"):
+    with pytest.raises(ValueError, match="Line 2 has 2 tabs, the header has 6"):
         _read_early_bytes(
             tmp_path, bytes_export=_early_export(str_rows="\r\n02/03/2001\tABC1\tEMI")
         )
@@ -590,7 +599,7 @@ def test_read_excluded_registrations_short_row_is_refused(tmp_path: Path) -> Non
     bytes_short = "Data de Saída\tAtivo\tEmissor\tMotivo\r\n03/01/2020\tA\r\n".encode(
         STR_SND_ENCODING
     )
-    with pytest.raises(ValueError, match=r"differ in width.*\[1, 3\]"):
+    with pytest.raises(ValueError, match="Line 2 has 1 tabs, the header has 3"):
         _read_excluded_bytes(tmp_path, bytes_export=bytes_short)
 
 
@@ -708,8 +717,21 @@ def test_read_early_maturities_export_500_after_a_results_page_raises_and_caches
 
 def test_read_early_maturities_tab_only_row_is_refused(tmp_path: Path) -> None:
     """A line of tabs is not blank: it has the wrong width and must not read as missing values."""
-    with pytest.raises(ValueError, match="differ in width"):
+    with pytest.raises(ValueError, match="Line 2 has 1 tabs, the header has 6"):
         _read_early_bytes(tmp_path, bytes_export=_early_export(str_rows="\r\n\t"))
+
+
+def test_read_early_maturities_full_width_blank_row_is_refused(tmp_path: Path) -> None:
+    """A row of only tabs at the header's width is refused, not read as a row of ``NaT``."""
+    with pytest.raises(ValueError, match="Line 2 has only blank cells"):
+        _read_early_bytes(tmp_path, bytes_export=_early_export(str_rows="\r\n" + "\t" * 6))
+
+
+def test_read_early_maturities_names_the_first_wide_line(tmp_path: Path) -> None:
+    """With a good row before it, the error names the offending line, not the first row."""
+    str_ok = "\r\n02/03/2001\tABC1\tEMI\t04/05/1999\tR$\t1,00\t0,00"
+    with pytest.raises(ValueError, match="Line 3 has 7 tabs, the header has 6"):
+        _read_early_bytes(tmp_path, bytes_export=_early_export(str_rows=f"{str_ok}{str_ok}\t"))
 
 
 def test_read_early_maturities_same_day_datetimes_are_a_valid_range(tmp_path: Path) -> None:
@@ -753,3 +775,66 @@ def test_read_early_maturities_aware_and_naive_datetimes_do_not_raise_type_error
         fn_download=_serve(path_fixture=PATH_EARLY, list_urls=list_urls),
     )
     assert "dt_ini=01/01/2020&dt_fim=01/02/2020" in list_urls[0]
+
+
+class _RedirectHandler(BaseHTTPRequestHandler):
+    """Redirect the export GET to another host, and the priming POST too on ``/r-redirect``."""
+
+    def do_POST(self) -> None:  # noqa: N802
+        """Answer the priming POST: a redirect on ``/r-redirect``, else a 200 page."""
+        self.send_response(302 if self.path == "/r-redirect" else 200)
+        self.send_header("Location", "http://127.0.0.1:1/elsewhere")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_GET(self) -> None:  # noqa: N802
+        """Redirect the export GET."""
+        self.send_response(302)
+        self.send_header("Location", "http://127.0.0.1:1/elsewhere")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *args: object) -> None:  # noqa: PLR6301
+        """Keep the test output quiet."""
+
+
+@pytest.mark.allow_network
+def test_download_primed_refuses_a_redirect(tmp_path: Path) -> None:
+    """A redirect is an ``OSError`` (``download_file`` says ``RuntimeError``), nothing written."""
+    cls_server = HTTPServer(("127.0.0.1", 0), _RedirectHandler)
+    threading.Thread(target=cls_server.serve_forever, daemon=True).start()
+    str_base = f"http://127.0.0.1:{cls_server.server_port}"
+    try:
+        with pytest.raises(OSError, match="redirect blocked"):
+            download_primed(
+                str_url=f"{str_base}/e",
+                path_dest=tmp_path / "out.txt",
+                str_prime_url=f"{str_base}/r-redirect",
+                dict_prime_form={},
+                bytes_if_empty=b"unused",
+            )
+    finally:
+        cls_server.shutdown()
+        cls_server.server_close()
+    assert not (tmp_path / "out.txt").exists()
+
+
+@pytest.mark.allow_network
+def test_download_primed_refuses_a_redirect_on_the_export_get(tmp_path: Path) -> None:
+    """The priming POST answers 200, the export GET redirects: refused, nothing written."""
+    cls_server = HTTPServer(("127.0.0.1", 0), _RedirectHandler)
+    threading.Thread(target=cls_server.serve_forever, daemon=True).start()
+    str_base = f"http://127.0.0.1:{cls_server.server_port}"
+    try:
+        with pytest.raises(OSError, match="redirect blocked"):
+            download_primed(
+                str_url=f"{str_base}/e",
+                path_dest=tmp_path / "out.txt",
+                str_prime_url=f"{str_base}/r",
+                dict_prime_form={},
+                bytes_if_empty=b"unused",
+            )
+    finally:
+        cls_server.shutdown()
+        cls_server.server_close()
+    assert not (tmp_path / "out.txt").exists()
