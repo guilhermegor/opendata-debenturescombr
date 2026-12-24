@@ -403,7 +403,7 @@ Lê as exportações de estoque do SND em <https://www.debentures.com.br>.
 Estoque total de mercado por dia, na moeda da época. Uma linha por dia: `DATA` como `date`,
 `MOEDA` como texto, `MERCADO`, `TESOURARIA` e `TOTAL` como `Decimal`, seguidas das colunas de
 proveniência. Os volumes estão em R$ mil (o estoque total de 21/12/2026, 1.550.236.595,00,
-equivale a cerca de R$ 1,55 trilhão). `dt_start` e `dt_end` filtram o dia do estoque; só há
+equivale a cerca de R$ 1,55 trilhão). `dt_start` e `dt_end` filtram o dia do estoque (um `datetime` vale pelo seu dia, e pode ser misturado a um `date`); só há
 linhas em dias úteis. Uma faixa sem dia de estoque (fim de semana, data futura) levanta
 `RuntimeError`, porque a fonte redireciona para uma página de erro; `dt_end` anterior a
 `dt_start` levanta `ValueError`. Uma exportação cortada no meio de uma linha, fora do contrato,
@@ -429,7 +429,7 @@ volumes estão em R$ mil. A fonte lê o código sem diferenciar maiúsculas e re
 maiúsculas, então `eprr11` e `EPRR11` compartilham o mesmo cache. O código é uma ou mais
 palavras alfanuméricas separadas por espaço único (o registro tem `SNB 11`; varredura de
 23/12/2026 sobre os registros público e privado). Um preâmbulo que nomeie outro ativo levanta
-`ValueError` e a exportação sai do cache, assim como uma exportação cortada no meio de uma
+`ValueError` e a exportação sai do cache, assim como um preâmbulo sem `Situação` preenchida e uma exportação cortada no meio de uma
 linha, fora do contrato, com célula malformada ou com dia fora da faixa; o corte exatamente em
 fronteira de linha é recusado pela checagem de `Content-Length` (`OSError`). Para um ativo desconhecido, ou uma
 faixa sem dia de estoque do ativo, a fonte responde com corpo vazio e a leitura levanta

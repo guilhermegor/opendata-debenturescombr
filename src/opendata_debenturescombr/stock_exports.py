@@ -34,6 +34,7 @@ from opendata_debenturescombr._internal.utils.provenance import (
 )
 from opendata_debenturescombr._internal.utils.snd_export import strip_preamble
 from opendata_debenturescombr._internal.utils.stock_exports_frame import (
+    as_day,
     normalise_stock_by_asset,
     normalise_stock_by_period,
     require_days_within,
@@ -117,8 +118,12 @@ def _parse_or_evict(
 
 @type_checker
 def _require_range(*, dt_start: date, dt_end: date) -> None:
-    """Refuse a reversed range, which the source answers with a redirect, not an export."""
-    if dt_end < dt_start:
+    """Refuse a reversed range, which the source answers with a redirect, not an export.
+
+    Both bounds are compared as calendar days, so a ``date`` and a ``datetime`` can be mixed
+    and a same-day ``datetime`` pair is never reversed.
+    """
+    if as_day(dt_end) < as_day(dt_start):
         raise ValueError(f"dt_end {dt_end} precedes dt_start {dt_start}")
 
 
@@ -176,8 +181,9 @@ def read_stock_by_period(
         When ``dt_end`` precedes ``dt_start``, the export has no header row, ends mid-line, the
         header changed, a row has the wrong width, a cell is malformed or a day falls outside
         the range. A refused export is deleted from the cache first, so a retry downloads it
-        again. An export cut exactly at a line boundary is not caught here; the download's
-        Content-Length check refuses it as ``OSError`` before it is cached.
+        again. An export cut exactly at a line boundary is not caught here; the default
+        download's Content-Length check refuses it as ``OSError`` before it is cached, and an
+        injected ``fn_download`` that skips that check has no such guarantee.
     RuntimeError
         When the range holds no stock day (a weekend, a future date): the source redirects to
         an error page instead of answering an empty export.
@@ -256,7 +262,8 @@ def read_stock_by_asset(
         preamble names another asset, the header changed, a row has the wrong width, a cell is
         malformed or a day falls outside the range. A refused export is deleted from the cache
         first, so a retry downloads it again. An export cut exactly at a line boundary is not
-        caught here; the download's Content-Length check refuses it as ``OSError``.
+        caught here; the default download's Content-Length check refuses it as ``OSError``,
+        and an injected ``fn_download`` that skips that check has no such guarantee.
     OSError
         When the source answers an empty body, which it does for an unknown asset and for a
         range without a stock day of the asset.
