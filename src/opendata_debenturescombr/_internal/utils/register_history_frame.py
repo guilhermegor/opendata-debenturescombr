@@ -13,7 +13,10 @@ and the no-break space are collapsed, so a ``0x85`` byte in a cell survives as d
 
 Known limit of the journal: a free-text line that itself starts with ``Data`` or ``Ativo``
 followed by a colon and a tab cannot be told from a header, so such an export raises
-instead of parsing.
+instead of parsing. A complete such pair inside a quoted text splits the entry and leaves
+its first half with an odd quote that its second half closes, which raises; inside an
+unquoted text, with an even quote count in a half, or across two or more embedded pairs, it
+is not detected; two independent entries with stray quotes can also raise.
 """
 
 from __future__ import annotations
@@ -285,7 +288,8 @@ def parse_defaults(bytes_page: bytes, *, cls_contract: FileContract) -> pd.DataF
     Raises
     ------
     ValueError
-        When the header changed, a row has an unknown width or an asset has no date above it.
+        When the body is blank, the header changed, a row has an unknown width or an asset
+        has no date above it.
     """
     tuple_columns = ("INFERIDO_DATA", "ATIVO", "MOTIVO", "INFERIDO_CODIGO_DO_ATIVO")
     list_rows = _parse_table(bytes_page, cls_contract=cls_contract)
@@ -326,7 +330,7 @@ def parse_renegotiations(bytes_page: bytes, *, cls_contract: FileContract) -> pd
     Raises
     ------
     ValueError
-        When the header changed or a row has an unknown width.
+        When the body is blank, the header changed or a row has an unknown width.
     """
     tuple_columns = ("DATA_DE_REPACTUACAO", "ATIVO", "DELIBERACAO", "INFERIDO_CODIGO_DO_ATIVO")
     list_rows = _parse_table(bytes_page, cls_contract=cls_contract)
@@ -366,19 +370,76 @@ def _check_single_asset(str_text: str) -> None:
 
 
 @type_checker
+def _has_odd_quotes_at(str_body: str, *, bool_start: bool) -> bool:
+    """Tell whether a text has an odd number of quotes and one sits at the chosen end."""
+    str_trimmed = str_body.strip(_STR_LINE_SPACE)
+    str_edge = str_trimmed[:1] if bool_start else str_trimmed[-1:]
+    return str_edge == '"' and str_trimmed.count('"') % 2 == 1
+
+
+@type_checker
+def _is_split_quote(tuple_pair: tuple[tuple[str, str], tuple[str, str]]) -> bool:
+    """Tell whether two adjacent entries look like one quoted text cut in two."""
+    (_, str_first), (_, str_second) = tuple_pair
+    return _has_odd_quotes_at(str_first, bool_start=True) and _has_odd_quotes_at(
+        str_second, bool_start=False
+    )
+
+
+@type_checker
+def _check_quotes_closed(list_entries: list[tuple[str, str]]) -> None:
+    """Raise when two adjacent entries look like one quoted text split by a ``Data`` pair.
+
+    A complete ``Data`` / ``Texto`` pair inside a quoted free text splits that entry in two. The
+    first half starts with the wrapping quote and holds an odd number of quotes; the second
+    half ends with the closing quote and holds an odd number too. Asking for both halves, not
+    just the unclosed first one, leaves a text such as ``"AGD" realizada em 10/05`` alone.
+    Of 869 entries read live from 116 assets (2026-12-24) none matches, so there is no known
+    false positive. Not detected: a split inside an unquoted text, one whose halves hold an
+    even number of quotes (the inner text of a half has an odd number), and one cut by two or
+    more embedded pairs, whose halves are not adjacent. Two independent entries with stray
+    quotes that happen to match raise too: the source's own malformed quotes are indistinguishable.
+
+    Raises
+    ------
+    ValueError
+        When an entry opens with a quote, holds an odd number of them, and the next entry
+        closes with a quote and holds an odd number of them.
+    """
+    list_split = [
+        tuple_pair[0][0] for tuple_pair in _adjacent(list_entries) if _is_split_quote(tuple_pair)
+    ]
+    if list_split:
+        raise ValueError(
+            f"journal entry dated {list_split[0]} and the next one look like one quoted text "
+            "split by a Data / Texto pair"
+        )
+
+
+@type_checker
+def _adjacent(
+    list_entries: list[tuple[str, str]],
+) -> list[tuple[tuple[str, str], tuple[str, str]]]:
+    """Return every entry paired with the one after it."""
+    return list(zip(list_entries, list_entries[1:], strict=False))
+
+
+@type_checker
 def _split_journal(str_text: str) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     """Split a journal into its header ``Label :<TAB>value`` fields and its entries.
 
     Raises
     ------
     ValueError
-        When the export has no ``Data`` / ``Texto`` entry.
+        When the export has no ``Data`` / ``Texto`` entry, or two entries look like
+        one split quote.
     """
     _check_single_asset(str_text)
     cls_first = _RE_FIRST_ENTRY.search(str_text)
     list_entries = _RE_JOURNAL_ENTRY.findall(str_text)
     if cls_first is None or len(list_entries) != len(_RE_FIRST_ENTRY.findall(str_text)):
         raise ValueError("daily journal entries do not match its Data / Texto headers")
+    _check_quotes_closed(list_entries)
     return _RE_JOURNAL_FIELD.findall(str_text[: cls_first.start()]), list_entries
 
 
@@ -410,7 +471,8 @@ def parse_daily_journal(bytes_export: bytes, *, cls_contract: FileContract) -> p
     Raises
     ------
     ValueError
-        When the header fields changed or the export has no ``Data`` / ``Texto`` entry.
+        When the header fields changed, the export has no ``Data`` / ``Texto`` entry or
+        two entries look like one split quote.
     """
     tuple_columns = ("ATIVO", "SERIE", "SITUACAO", "CRITERIO_DE_CALCULO", "DATA", "TEXTO")
     str_text = bytes_export.decode(STR_ENCODING)
