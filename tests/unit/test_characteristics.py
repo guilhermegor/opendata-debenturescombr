@@ -11,11 +11,14 @@ import pytest
 
 from opendata_debenturescombr._internal.config.contracts import CONTRACT_CHARACTERISTICS
 from opendata_debenturescombr._internal.utils.characteristics_frame import (
-    _to_decimal,
     _to_dot_decimal,
     _to_integer,
 )
-from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
+from opendata_debenturescombr._internal.utils.snd_export import (
+    STR_SND_ENCODING,
+    strip_preamble,
+    to_decimal,
+)
 from opendata_debenturescombr.characteristics import (
     URL_CHARACTERISTICS,
     URL_CHARACTERISTICS_PRIVATE,
@@ -287,7 +290,7 @@ def test_read_characteristics_rejects_a_trailing_extra_currency_column(tmp_path:
 def test_to_decimal_rejects_a_malformed_cell_as_value_error() -> None:
     """``3,5%`` raises ``ValueError`` (not ``InvalidOperation``), as documented."""
     with pytest.raises(ValueError, match="malformed decimal"):
-        _to_decimal(pd.Series(["3,5%"], dtype="string"))
+        to_decimal(pd.Series(["3,5%"], dtype="string"))
 
 
 def _last_cell(str_label: str) -> str:
@@ -318,12 +321,12 @@ def test_read_characteristics_reads_the_decimal_point_columns(
 def test_to_decimal_rejects_a_shape_that_is_not_decimal_comma(str_cell: str) -> None:
     """A point that is not a thousands group is refused, never dropped (``3.5`` -> 35)."""
     with pytest.raises(ValueError, match="decimal-comma"):
-        _to_decimal(pd.Series([str_cell], dtype="string"))
+        to_decimal(pd.Series([str_cell], dtype="string"))
 
 
 def test_to_decimal_keeps_a_thousands_grouped_value() -> None:
     """``1.234,56`` stays valid."""
-    assert _to_decimal(pd.Series(["1.234,56"], dtype="string")).tolist() == [Decimal("1234.56")]
+    assert to_decimal(pd.Series(["1.234,56"], dtype="string")).tolist() == [Decimal("1234.56")]
 
 
 def test_to_dot_decimal_rejects_a_comma() -> None:

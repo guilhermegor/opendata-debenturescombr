@@ -17,8 +17,7 @@ import re
 import pandas as pd
 
 from opendata_debenturescombr._internal.config.contracts import CONTRACT_STOCK_BY
-from opendata_debenturescombr._internal.utils.characteristics_frame import _to_decimal
-from opendata_debenturescombr._internal.utils.snd_export import upper_snake
+from opendata_debenturescombr._internal.utils.snd_export import to_decimal, upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -161,6 +160,6 @@ def parse_stock_by(str_html: str, *, str_first_label: str) -> pd.DataFrame:
     ]
     df_text = pd.DataFrame(list_records, columns=list_cols)
     list_amounts = list_cols[3:]
-    df_text[list_amounts] = df_text[list_amounts].apply(_to_decimal)
+    df_text[list_amounts] = df_text[list_amounts].apply(to_decimal)
     _check_day_totals(df_text, str_label_col=list_cols[2], list_amounts=list_amounts)
     return df_text[df_text[list_cols[2]] != _STR_TOTAL_ROW].reset_index(drop=True)

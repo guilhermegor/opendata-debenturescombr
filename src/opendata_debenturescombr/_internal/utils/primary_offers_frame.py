@@ -13,8 +13,7 @@ from collections.abc import Callable
 
 import pandas as pd
 
-from opendata_debenturescombr._internal.utils.characteristics_frame import _to_decimal
-from opendata_debenturescombr._internal.utils.snd_export import upper_snake
+from opendata_debenturescombr._internal.utils.snd_export import to_decimal, upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -47,7 +46,7 @@ def _identity(ser_text: pd.Series) -> pd.Series:
 
 _DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
     **dict.fromkeys(TUPLE_DATE_COLS, _to_date),
-    **dict.fromkeys(TUPLE_DECIMAL_COLS, _to_decimal),
+    **dict.fromkeys(TUPLE_DECIMAL_COLS, to_decimal),
 }
 
 

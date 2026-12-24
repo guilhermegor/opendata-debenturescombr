@@ -14,11 +14,11 @@ import pandas as pd
 from opendata_debenturescombr._internal.config.contracts.conversions_swaps import (
     CONTRACT_CONVERSIONS_SWAPS,
 )
-from opendata_debenturescombr._internal.utils.characteristics_frame import (
-    _clean_text,
-    _to_date,
+from opendata_debenturescombr._internal.utils.snd_export import (
+    clean_text,
+    to_date,
+    upper_snake,
 )
-from opendata_debenturescombr._internal.utils.snd_export import upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
@@ -159,11 +159,11 @@ def normalise_conversions_swaps(df_raw: pd.DataFrame) -> pd.DataFrame:
     if tuple(df_named.columns) != CONTRACT_CONVERSIONS_SWAPS.tuple_required:
         raise ValueError(f"SND conversions and swaps header differs: {list(df_named.columns)}")
     df_text = pd.DataFrame(
-        {_column_name(str_col): _clean_text(df_named[str_col]) for str_col in df_named.columns}
+        {_column_name(str_col): clean_text(df_named[str_col]) for str_col in df_named.columns}
     )
     require_asset_code(df_text["CODIGO_DO_ATIVO"])
     require_unquoted_code(df_text["CODIGO_DO_ATIVO"])
     df_text["FIM"] = df_text["FIM"].mask(df_text["FIM"].str.lower().isin(SET_OPEN_ENDED), pd.NA)
-    df_text["INICIO"] = _to_date(df_text["INICIO"])
-    df_text["FIM"] = _to_date(df_text["FIM"])
+    df_text["INICIO"] = to_date(df_text["INICIO"])
+    df_text["FIM"] = to_date(df_text["FIM"])
     return df_text

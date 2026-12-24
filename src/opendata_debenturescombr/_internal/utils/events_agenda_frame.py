@@ -13,20 +13,20 @@ from collections.abc import Callable
 
 import pandas as pd
 
-from opendata_debenturescombr._internal.utils.characteristics_frame import (
-    _clean_text,
-    _identity,
-    _to_date,
-    _to_decimal,
+from opendata_debenturescombr._internal.utils.snd_export import (
+    clean_text,
+    identity,
+    to_date,
+    to_decimal,
+    upper_snake,
 )
-from opendata_debenturescombr._internal.utils.snd_export import upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
 _DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
-    "DATA_DO_EVENTO": _to_date,
-    "DATA_DO_PAGAMENTO": _to_date,
-    "TAXA_PERCENTUAL": _to_decimal,
+    "DATA_DO_EVENTO": to_date,
+    "DATA_DO_PAGAMENTO": to_date,
+    "TAXA_PERCENTUAL": to_decimal,
 }
 
 
@@ -50,10 +50,10 @@ def normalise_events_agenda(df_raw: pd.DataFrame) -> pd.DataFrame:
     ValueError
         When a date or rate cell holds text of another shape (the layout changed).
     """
-    df_text = df_raw.rename(columns=upper_snake).apply(_clean_text)
+    df_text = df_raw.rename(columns=upper_snake).apply(clean_text)
     return pd.DataFrame(
         {
-            str_col: _DICT_PARSERS.get(str(str_col), _identity)(df_text[str_col])
+            str_col: _DICT_PARSERS.get(str(str_col), identity)(df_text[str_col])
             for str_col in df_text.columns
         },
         index=df_text.index,

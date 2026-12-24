@@ -13,21 +13,21 @@ import pandas as pd
 from opendata_debenturescombr._internal.config.contracts.historical_prices import (
     CONTRACT_HISTORICAL_PRICES,
 )
-from opendata_debenturescombr._internal.utils.characteristics_frame import (
-    _clean_text,  # noqa: PLC2701 -- the shared SND cell cleaning, same export family
-    _identity,  # noqa: PLC2701
-    _to_date,  # noqa: PLC2701
-    _to_decimal,  # noqa: PLC2701
+from opendata_debenturescombr._internal.utils.snd_export import (
+    clean_text,
+    identity,
+    to_date,
+    to_decimal,
+    upper_snake,
 )
-from opendata_debenturescombr._internal.utils.snd_export import upper_snake
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
 TUPLE_DATE_COLS = ("DATA_DO_PU",)
 TUPLE_DECIMAL_COLS = ("VALOR_NOMINAL", "JUROS", "PREMIO", "PRECO_UNITARIO")
 _DICT_PARSERS = {
-    **dict.fromkeys(TUPLE_DATE_COLS, _to_date),
-    **dict.fromkeys(TUPLE_DECIMAL_COLS, _to_decimal),
+    **dict.fromkeys(TUPLE_DATE_COLS, to_date),
+    **dict.fromkeys(TUPLE_DECIMAL_COLS, to_decimal),
 }
 
 
@@ -56,11 +56,11 @@ def normalise_historical_prices(df_raw: pd.DataFrame) -> pd.DataFrame:
     df_text = (
         df_raw[list(CONTRACT_HISTORICAL_PRICES.tuple_required)]
         .rename(columns=upper_snake)
-        .apply(_clean_text)
+        .apply(clean_text)
     )
     return pd.DataFrame(
         {
-            str_col: _DICT_PARSERS.get(str(str_col), _identity)(df_text[str_col])
+            str_col: _DICT_PARSERS.get(str(str_col), identity)(df_text[str_col])
             for str_col in df_text.columns
         },
         index=df_text.index,

@@ -8,14 +8,19 @@ labels, in UPPER_SNAKE without accents — the opendata-* rule: never translate 
 
 from __future__ import annotations
 
+from decimal import Decimal
 import re
 import unicodedata
+
+import pandas as pd
 
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
 STR_SND_ENCODING = "latin-1"
 _RE_NON_ALNUM: re.Pattern[str] = re.compile(r"[^0-9A-Za-z]+")
+_RE_COMMA_DECIMAL = re.compile(r"-?([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d+)?")
+_SET_MISSING = frozenset({"", "-"})
 
 
 @type_checker
@@ -99,3 +104,40 @@ def upper_snake(str_label: str) -> str:
         unicodedata.normalize("NFKD", str_label.strip()).encode("ascii", "ignore").decode("ascii")
     )
     return _RE_NON_ALNUM.sub("_", str_ascii).strip("_").upper()
+
+
+@type_checker
+def clean_text(ser_raw: pd.Series) -> pd.Series:
+    """Strip every cell and turn blanks and the ``-`` placeholder into missing values."""
+    ser_stripped = ser_raw.astype("string").str.strip()
+    return ser_stripped.mask(ser_stripped.isin(_SET_MISSING) | ser_stripped.isna(), pd.NA)
+
+
+@type_checker
+def to_date(ser_text: pd.Series) -> pd.Series:
+    """Parse ``dd/mm/yyyy`` text to ``date`` (missing stays missing; any other text raises)."""
+    return pd.to_datetime(ser_text, format="%d/%m/%Y", errors="raise").dt.date
+
+
+@type_checker
+def _decimal_or_raise(str_value: str) -> Decimal:
+    """Parse one decimal-comma cell (``3,5``, ``1.234,56``); any other shape raises.
+
+    The shape is checked before the grouping dots are dropped, so ``3.5`` or ``0.035`` is
+    refused instead of becoming ``35``.
+    """
+    if not _RE_COMMA_DECIMAL.fullmatch(str_value):
+        raise ValueError(f"malformed decimal-comma cell: {str_value!r}")
+    return Decimal(str_value.replace(".", "").replace(",", "."))
+
+
+@type_checker
+def to_decimal(ser_text: pd.Series) -> pd.Series:
+    """Parse decimal-comma text (``1.234,56``) to ``Decimal``; missing becomes ``None``."""
+    return ser_text.map(_decimal_or_raise, na_action="ignore").astype("object")
+
+
+@type_checker
+def identity(ser_text: pd.Series) -> pd.Series:
+    """Return a text column unchanged."""
+    return ser_text
