@@ -469,10 +469,8 @@ Lê "Registros Excluídos". A fonte filtra por mês (`MM/AAAA`), então apenas m
 valem. Colunas: `DATA_DE_SAIDA` como `date`, `ATIVO`, `EMISSOR` e `MOTIVO` como texto (`MOTIVO` vem
 em branco na maioria das linhas), seguidas das colunas de proveniência. O filtro incide sobre o mês
 da data de saída; mês final anterior ao inicial, `datetime` misturado com `date` ou linha de
-largura diferente do cabeçalho levantam `ValueError`, e a fonte rejeita meses futuros. Esta exportação não tem linha final, então um corte em fronteira de linha só é detectado pelo
-`Content-Length` (ou pelo `http.client`, em transferência em blocos), e não é se a fonte não enviar
-nenhum dos dois; um corte dentro da última célula (`MOTIVO`) mantém o número de tabulações da linha,
-então a checagem de largura também não o vê. Linha só de tabulações levanta `ValueError`, e o erro de
+largura diferente do cabeçalho levantam `ValueError`, e a fonte rejeita meses futuros. Esta exportação não tem linha final, mas toda faixa medida ao vivo em 24/12/2026 (e o aviso de faixa vazia) termina em CRLF; um corpo sem esse CRLF final levanta `ValueError` e a exportação é removida do cache. Um corte exatamente após um CRLF só é detectado pelo
+`Content-Length` (ou pelo `http.client`, em transferência em blocos), e não é se a fonte não enviar nenhum dos dois. Células com espaço não separável (`0xA0`) não ocorrem na fonte (0 em 4490 linhas) e não são tratadas. Linha só de tabulações levanta `ValueError`, e o erro de
 largura informa a primeira linha divergente e a largura do cabeçalho. Falha de
 transporte, status 5xx ou download menor que o `Content-Length` levantam `OSError`; status abaixo
 de 500 (4xx) levanta `RuntimeError`.
