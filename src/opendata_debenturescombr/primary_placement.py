@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date
 from functools import partial
+import logging
 from pathlib import Path
 import tempfile
 from typing import Protocol, runtime_checkable
@@ -64,6 +65,14 @@ class _Normaliser(Protocol):
         self, df_raw: pd.DataFrame, *, cls_logger: LogEmitter, str_export: str
     ) -> pd.DataFrame:
         """Return the typed frame."""
+
+
+@type_checker
+def _as_emitter(cls_logger: LogEmitter | logging.Logger | None) -> LogEmitter:
+    """Return ``cls_logger`` as an emitter, wrapping a stdlib logger (``None`` -> the default)."""
+    if isinstance(cls_logger, LogEmitter):
+        return cls_logger
+    return LogEmitter(cls_logger)
 
 
 @type_checker
@@ -136,11 +145,11 @@ def _read_export(  # noqa: PLR0913 -- the shared read path; each argument is one
     dt_reference: date | None,
     path_cache_dir: Path | None,
     bool_use_cache: bool,
-    cls_logger: LogEmitter | None,
+    cls_logger: LogEmitter | logging.Logger | None,
     fn_download: DownloadFn,
 ) -> pd.DataFrame:
     """Download (daily cache), read against the contract, evict a refused export, stamp."""
-    cls_emitter = cls_logger if cls_logger is not None else LogEmitter()
+    cls_emitter = _as_emitter(cls_logger)
     path_export = download_daily(
         str_url,
         path_cache_dir=resolve_cache_dir(path_cache_dir),
@@ -178,7 +187,7 @@ def read_placement_commission(
     dt_reference: date | None = None,
     path_cache_dir: Path | None = None,
     bool_use_cache: bool = True,
-    cls_logger: LogEmitter | None = None,
+    cls_logger: LogEmitter | logging.Logger | None = None,
     fn_download: DownloadFn = download_file,
 ) -> pd.DataFrame:
     """Read the SND placement and commission follow-up (Colocação / Comissão).
@@ -193,12 +202,10 @@ def read_placement_commission(
         Directory for the daily cache; defaults to ``$XDG_CACHE_HOME/opendata-debenturescombr``.
     bool_use_cache : bool, optional
         ``False`` re-downloads even when the day's file is cached, by default ``True``.
-    cls_logger : LogEmitter, optional
+    cls_logger : logging.Logger or LogEmitter, optional
         Sink for every message the read writes (the cache hit/miss line, the empty-export and
-        padding-row warnings); defaults to a stdlib-logger-backed ``LogEmitter``. It lives in
-        ``_internal.utils.retry`` and is not re-exported (``__all__`` bans ``_internal``
-        names), so wrap a stdlib logger with ``LogEmitter(logger)``; a bare ``logging.Logger``
-        is refused by the runtime type check.
+        padding-row warnings). A standard-library ``logging.Logger`` is wrapped internally;
+        defaults to the library's own logger.
     fn_download : DownloadFn, optional
         The download seam, injected so tests never touch the network.
 
@@ -240,7 +247,7 @@ def read_placement_destination(
     dt_reference: date | None = None,
     path_cache_dir: Path | None = None,
     bool_use_cache: bool = True,
-    cls_logger: LogEmitter | None = None,
+    cls_logger: LogEmitter | logging.Logger | None = None,
     fn_download: DownloadFn = download_file,
 ) -> pd.DataFrame:
     """Read the SND destination of placement (Destino de Colocação) by investor class.
@@ -259,12 +266,10 @@ def read_placement_destination(
         Directory for the daily cache; defaults to ``$XDG_CACHE_HOME/opendata-debenturescombr``.
     bool_use_cache : bool, optional
         ``False`` re-downloads even when the day's file is cached, by default ``True``.
-    cls_logger : LogEmitter, optional
+    cls_logger : logging.Logger or LogEmitter, optional
         Sink for every message the read writes (the cache hit/miss line, the empty-export and
-        padding-row warnings); defaults to a stdlib-logger-backed ``LogEmitter``. It lives in
-        ``_internal.utils.retry`` and is not re-exported (``__all__`` bans ``_internal``
-        names), so wrap a stdlib logger with ``LogEmitter(logger)``; a bare ``logging.Logger``
-        is refused by the runtime type check.
+        padding-row warnings). A standard-library ``logging.Logger`` is wrapped internally;
+        defaults to the library's own logger.
     fn_download : DownloadFn, optional
         The download seam, injected so tests never touch the network.
 
@@ -305,7 +310,7 @@ def read_distribution_programs(
     dt_reference: date | None = None,
     path_cache_dir: Path | None = None,
     bool_use_cache: bool = True,
-    cls_logger: LogEmitter | None = None,
+    cls_logger: LogEmitter | logging.Logger | None = None,
     fn_download: DownloadFn = download_file,
 ) -> pd.DataFrame:
     """Read the SND distribution programs (Programas de Distribuição).
@@ -320,12 +325,10 @@ def read_distribution_programs(
         Directory for the daily cache; defaults to ``$XDG_CACHE_HOME/opendata-debenturescombr``.
     bool_use_cache : bool, optional
         ``False`` re-downloads even when the day's file is cached, by default ``True``.
-    cls_logger : LogEmitter, optional
+    cls_logger : logging.Logger or LogEmitter, optional
         Sink for every message the read writes (the cache hit/miss line, the empty-export and
-        padding-row warnings); defaults to a stdlib-logger-backed ``LogEmitter``. It lives in
-        ``_internal.utils.retry`` and is not re-exported (``__all__`` bans ``_internal``
-        names), so wrap a stdlib logger with ``LogEmitter(logger)``; a bare ``logging.Logger``
-        is refused by the runtime type check.
+        padding-row warnings). A standard-library ``logging.Logger`` is wrapped internally;
+        defaults to the library's own logger.
     fn_download : DownloadFn, optional
         The download seam, injected so tests never touch the network.
 

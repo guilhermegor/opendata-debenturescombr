@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from functools import partial
+import logging
 from pathlib import Path
 import re
 import shutil
@@ -271,6 +272,11 @@ _DICT_READERS = {
     "programs": (read_distribution_programs, PATH_PROGRAMS, 3),
 }
 _LIST_KINDS = sorted(_DICT_READERS)
+_DICT_EXPORT_NAMES = {
+    "commission": "snd-placement-commission",
+    "destination": "snd-placement-destination",
+    "programs": "snd-distribution-programs",
+}
 _URL_BASE = "https://www.debentures.com.br/exploreosnd/consultaadados/mercadoprimario/"
 
 
@@ -518,22 +524,56 @@ class _Recorder(LogEmitter):
         self.list_messages.append((str_level, str_message))
 
 
-def test_programs_write_their_warnings_to_the_injected_logger(tmp_path: Path) -> None:
-    """The padding-row warning goes to the injected emitter, naming the export."""
+@pytest.mark.parametrize("str_kind", _LIST_KINDS)
+def test_readers_write_their_warnings_to_the_injected_logger(
+    *, str_kind: str, tmp_path: Path
+) -> None:
+    """The padding-row and empty-export warnings reach the injected emitter, naming the export."""
+    fn_reader, path_fixture, int_header_lines = _DICT_READERS[str_kind]
+    list_lines = path_fixture.read_bytes().splitlines(keepends=True)
     cls_recorder = _Recorder()
-    read_distribution_programs(
-        dt_reference=DT_DAY,
-        path_cache_dir=tmp_path,
-        cls_logger=cls_recorder,
-        fn_download=partial(
-            _write_export,
-            bytes_export=PATH_PROGRAMS.read_bytes() + b"PADDING\r\n",
-            list_urls=[],
-        ),
+    fn_padded = partial(
+        _write_export, bytes_export=path_fixture.read_bytes() + b"PADDING\r\n", list_urls=[]
     )
-    assert [message for level, message in cls_recorder.list_messages if level == "warning"] == [
-        "SND primary placement export snd-distribution-programs: dropped 1 padding row(s)"
+    fn_empty = partial(
+        _write_export, bytes_export=b"".join(list_lines[:int_header_lines]), list_urls=[]
+    )
+    fn_reader(
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path / "padded",
+        cls_logger=cls_recorder,
+        fn_download=fn_padded,
+    )
+    fn_reader(
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path / "empty",
+        cls_logger=cls_recorder,
+        fn_download=fn_empty,
+    )
+    str_name = _DICT_EXPORT_NAMES[str_kind]
+    assert [
+        str_message
+        for str_level, str_message in cls_recorder.list_messages
+        if str_level == "warning"
+    ] == [
+        f"SND primary placement export {str_name}: dropped 1 padding row(s)",
+        f"SND primary placement export {str_name} holds no rows",
     ]
+
+
+def test_a_stdlib_logger_is_accepted_and_receives_the_warnings(
+    *, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A plain ``logging.Logger`` is wrapped internally instead of refused."""
+    bytes_padded = PATH_PROGRAMS.read_bytes() + b"PADDING\r\n"
+    with caplog.at_level("WARNING", logger="consumer"):
+        read_distribution_programs(
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            cls_logger=logging.getLogger("consumer"),
+            fn_download=partial(_write_export, bytes_export=bytes_padded, list_urls=[]),
+        )
+    assert [str_name for str_name, _, _ in caplog.record_tuples] == ["consumer"]
 
 
 @pytest.mark.parametrize("str_bad", ["abc", "-5", "0.123", "12.5", "1.23"])
