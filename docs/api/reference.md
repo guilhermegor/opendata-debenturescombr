@@ -371,8 +371,8 @@ excluídos); zero linhas sem intervalo de datas (mesmo com `bool_excluded`: ~4,9
 e ~5,1 mil excluídos em 2026-12-23) é fonte quebrada: levanta `ValueError` e a exportação é
 removida do cache. Com intervalo de datas, zero linhas é legítimo (devolve um DataFrame vazio,
 com os mesmos tipos), mas essa exportação vazia não fica no cache (a próxima leitura baixa de
-novo) e a leitura registra um aviso no log, para distinguir uma resposta quebrada só com
-cabeçalho de um intervalo sem resultados. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`EMISSOR`, `ATIVO`, `DATA_DE_VENCIMENTO`,
+novo) e a leitura registra um aviso no log a cada resultado vazio; uma sequência desses avisos para o mesmo
+intervalo sugere fonte quebrada, não ausência de resultados. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`EMISSOR`, `ATIVO`, `DATA_DE_VENCIMENTO`,
 `PRAZO_EM_ANOS_DE_VENCIMENTO`, ...): datas como `date`, prazos em anos como `Decimal`; `-` e
 `Indeterminada` (debênture perpétua, sem vencimento) viram nulo, e qualquer outro texto fora do
 formato de data levanta `ValueError`; `Indeterminada` só é aceita em `DATA_DE_VENCIMENTO`, e em

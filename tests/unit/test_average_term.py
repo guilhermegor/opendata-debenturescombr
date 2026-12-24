@@ -15,6 +15,7 @@ from opendata_debenturescombr._internal.config.contracts import (
     CONTRACT_AVERAGE_TERM,
     STR_FIRST_LABEL_AVERAGE_TERM,
 )
+from opendata_debenturescombr._internal.utils.retry import LogEmitter
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr.average_term import URL_AVERAGE_TERM, read_average_term
 
@@ -459,8 +460,8 @@ def test_read_average_term_keys_the_cache_by_the_end_of_the_range(tmp_path: Path
 def test_read_average_term_logs_an_empty_dated_result(
     tmp_path: Path, *, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A header-only dated reply leaves a warning, so it differs from a silent no-match."""
-    mock_emitter = MagicMock()
+    """A header-only dated reply leaves a warning, so a run of them marks a broken source."""
+    mock_emitter = MagicMock(return_value=MagicMock(spec=LogEmitter))
     monkeypatch.setattr(average_term, "LogEmitter", mock_emitter)
     read_average_term(
         dt_issue_start=date(2026, 1, 1),

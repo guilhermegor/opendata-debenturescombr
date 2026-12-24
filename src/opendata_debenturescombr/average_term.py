@@ -139,7 +139,8 @@ def _drop_empty_cache(
 
     A range matching nothing is legitimate, but a briefly broken header-only reply would
     otherwise stay cached for the whole day; the cost is one download on every repeated call
-    of that range. The log line is what tells the two apart afterwards.
+    of that range. The log line marks every such result, so a run of them for one range is the
+    sign of a broken source rather than of a range with no matches.
     """
     if df_typed.empty:
         LogEmitter().log_message(
