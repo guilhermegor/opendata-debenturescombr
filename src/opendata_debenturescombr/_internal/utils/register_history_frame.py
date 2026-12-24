@@ -13,7 +13,8 @@ and the no-break space are collapsed, so a ``0x85`` byte in a cell survives as d
 
 Known limit of the journal: a free-text line that itself starts with ``Data`` or ``Ativo``
 followed by a colon and a tab cannot be told from a header, so such an export raises
-instead of parsing.
+instead of parsing. A complete such pair inside a quoted text splits the entry and leaves
+its first half with an unclosed quote, which raises; inside an unquoted text it is not detected.
 """
 
 from __future__ import annotations
@@ -285,7 +286,8 @@ def parse_defaults(bytes_page: bytes, *, cls_contract: FileContract) -> pd.DataF
     Raises
     ------
     ValueError
-        When the header changed, a row has an unknown width or an asset has no date above it.
+        When the body is blank, the header changed, a row has an unknown width or an asset
+        has no date above it.
     """
     tuple_columns = ("INFERIDO_DATA", "ATIVO", "MOTIVO", "INFERIDO_CODIGO_DO_ATIVO")
     list_rows = _parse_table(bytes_page, cls_contract=cls_contract)
@@ -326,7 +328,7 @@ def parse_renegotiations(bytes_page: bytes, *, cls_contract: FileContract) -> pd
     Raises
     ------
     ValueError
-        When the header changed or a row has an unknown width.
+        When the body is blank, the header changed or a row has an unknown width.
     """
     tuple_columns = ("DATA_DE_REPACTUACAO", "ATIVO", "DELIBERACAO", "INFERIDO_CODIGO_DO_ATIVO")
     list_rows = _parse_table(bytes_page, cls_contract=cls_contract)
@@ -366,19 +368,48 @@ def _check_single_asset(str_text: str) -> None:
 
 
 @type_checker
+def _opens_quote_without_closing(str_body: str) -> bool:
+    """Tell whether an entry text starts with a quote and does not end with one."""
+    str_trimmed = str_body.strip(_STR_LINE_SPACE)
+    return str_trimmed.startswith('"') and not str_trimmed[1:].endswith('"')
+
+
+@type_checker
+def _check_quotes_closed(list_entries: list[tuple[str, str]]) -> None:
+    """Raise when a quoted entry text never closes its quote.
+
+    A complete ``Data`` / ``Texto`` pair inside a quoted free text splits that entry in two, and
+    its first half is left with an opening quote and no closing one. Of 869 entries read live
+    from 116 assets (2026-12-24) the 256 that start with a quote all end with one, so this
+    check has no false positive there. A split inside an unquoted text leaves no such mark and
+    is not detected.
+
+    Raises
+    ------
+    ValueError
+        When an entry text starts with a quote and does not end with one.
+    """
+    if any(_opens_quote_without_closing(str_body) for _, str_body in list_entries):
+        raise ValueError(
+            "a journal text opens a quote it never closes (a split Data / Texto pair?)"
+        )
+
+
+@type_checker
 def _split_journal(str_text: str) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     """Split a journal into its header ``Label :<TAB>value`` fields and its entries.
 
     Raises
     ------
     ValueError
-        When the export has no ``Data`` / ``Texto`` entry.
+        When the export has no ``Data`` / ``Texto`` entry, or a quoted text is left open.
     """
     _check_single_asset(str_text)
     cls_first = _RE_FIRST_ENTRY.search(str_text)
     list_entries = _RE_JOURNAL_ENTRY.findall(str_text)
     if cls_first is None or len(list_entries) != len(_RE_FIRST_ENTRY.findall(str_text)):
         raise ValueError("daily journal entries do not match its Data / Texto headers")
+    _check_quotes_closed(list_entries)
     return _RE_JOURNAL_FIELD.findall(str_text[: cls_first.start()]), list_entries
 
 
@@ -410,7 +441,8 @@ def parse_daily_journal(bytes_export: bytes, *, cls_contract: FileContract) -> p
     Raises
     ------
     ValueError
-        When the header fields changed or the export has no ``Data`` / ``Texto`` entry.
+        When the header fields changed, the export has no ``Data`` / ``Texto`` entry or a
+        quoted text is left open.
     """
     tuple_columns = ("ATIVO", "SERIE", "SITUACAO", "CRITERIO_DE_CALCULO", "DATA", "TEXTO")
     str_text = bytes_export.decode(STR_ENCODING)

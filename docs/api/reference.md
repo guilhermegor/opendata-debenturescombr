@@ -558,8 +558,10 @@ Lê o diário (`Diário`) de um ativo: uma linha por entrada `Data` / `Texto`, c
 Limites conhecidos: uma exportação com um segundo bloco `Ativo` levanta `ValueError` (as entradas
 seriam rotuladas com o primeiro ativo), e uma linha do texto livre que comece com `Data` ou
 `Ativo` seguido de dois-pontos e tabulação é indistinguível de um cabeçalho, então a exportação pode levantar,
-e um par `Data`/`Texto` completo entre aspas dentro do texto livre pode ser dividido em uma entrada a mais, sem
-nenhum erro.
+e um par `Data`/`Texto` completo dentro do texto livre divide a entrada em duas. Se o texto está entre aspas, a primeira metade
+fica com a aspa de abertura sem a de fechamento e a leitura levanta `ValueError`; se o texto não tem aspas, nada o
+denuncia e a linha a mais é devolvida sem nenhum erro. Nenhuma exportação real com esse par foi encontrada (869 entradas de
+116 ativos, lidas em 2026-12-24), então o comportamento está fixado só por exportações sintéticas.
 Um texto com aspas internas (`"A" e "B"`) mantém as aspas externas, pois não há como separá-las do
 conteúdo.
 

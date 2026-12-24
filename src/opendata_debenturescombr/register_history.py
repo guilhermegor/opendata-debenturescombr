@@ -253,7 +253,8 @@ def read_defaults(
     ------
     ValueError
         When ``str_asset_code`` is not alphanumeric, ``dt_end`` precedes ``dt_start``, the
-        source returns another asset or a date outside the range, or the page layout differs
+        source returns another asset or a date outside the range, the page body is blank (a
+        truncated response is not the "Não existe resposta" notice), or the page layout differs
         from the pinned contract (the cached page is then evicted).
     """
     _require_range(dt_start=dt_start, dt_end=dt_end)
@@ -331,7 +332,8 @@ def read_renegotiations(
     ------
     ValueError
         When ``str_asset_code`` is not alphanumeric, ``dt_end`` precedes ``dt_start``, the
-        source returns another asset or a date outside the range, or the page layout differs
+        source returns another asset or a date outside the range, the page body is blank (a
+        truncated response is not the "Não existe resposta" notice), or the page layout differs
         from the pinned contract (the cached page is then evicted).
     """
     _require_range(dt_start=dt_start, dt_end=dt_end)
@@ -392,14 +394,17 @@ def read_daily_journal(
     ------
     ValueError
         When ``str_asset_code`` is empty or not alphanumeric, the export layout differs from
-        the pinned contract, or the export holds a second asset block. A free-text line that
-        starts with ``Data`` or ``Ativo`` followed by a colon and a tab is indistinguishable from
-        a header, so such an export may raise.
+        the pinned contract, the export holds a second asset block, or a quoted text opens a
+        quote it never closes. A free-text line that starts with ``Data`` or ``Ativo`` followed
+        by a colon and a tab is indistinguishable from a header, so such an export may raise.
 
     Notes
     -----
-    A complete quoted ``Data``/``Texto`` pair inside the free text may be split into an extra
-    entry. No error is raised for it: the extra row is returned as if it were real.
+    A complete ``Data``/``Texto`` pair inside a quoted free text splits that entry in two; the
+    first half keeps an opening quote and no closing one, which raises. The same pair inside an
+    unquoted text leaves no mark: no error is raised and the extra row is returned as if it
+    were real. No real export with such a pair was found (869 entries of 116 assets read on
+    2026-12-24), so the behaviour is pinned with synthetic exports only.
     """
     _check_asset_code(str_asset_code, bool_allow_empty=False)
     str_query = urlencode({"op_exc": "", "emissor": "", "ativo": str_asset_code})

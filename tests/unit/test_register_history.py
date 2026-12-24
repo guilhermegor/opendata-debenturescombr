@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from datetime import date, datetime
-from functools import partial
+from functools import partial, partialmethod
 from pathlib import Path
 import re
 
@@ -30,6 +30,74 @@ BYTES_BODY_MARK = b'class="Tab10333333">'
 BYTES_NOTICE_TRAP = (
     b'<script>var s = "N\xe3o existe resposta";</script><!-- N\xe3o existe resposta -->'
 )
+
+
+def _record_unlink(
+    path_self: Path,
+    *,
+    missing_ok: bool = False,
+    list_seen: list[tuple[str, bool]],
+    fn_unlink: Callable[..., None],
+) -> None:
+    """Append ``(file name, existed)`` for one ``Path.unlink`` call, then delete as usual.
+
+    Parameters
+    ----------
+    path_self : pathlib.Path
+        The file being unlinked.
+    missing_ok : bool
+        Passed on to the real ``unlink``.
+    list_seen : list[tuple[str, bool]]
+        Where the call is recorded.
+    fn_unlink : Callable
+        The real ``Path.unlink``.
+    """
+    list_seen.append((path_self.name, path_self.exists()))
+    fn_unlink(path_self, missing_ok=missing_ok)
+
+
+@pytest.fixture
+def list_unlinks(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, bool]]:
+    """Record every ``Path.unlink`` call as ``(file name, existed)``.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Patches ``Path.unlink`` for the test.
+
+    Returns
+    -------
+    list[tuple[str, bool]]
+        The calls made so far, filled while the test runs.
+    """
+    list_seen: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        Path,
+        "unlink",
+        partialmethod(_record_unlink, list_seen=list_seen, fn_unlink=Path.unlink),
+    )
+    return list_seen
+
+
+def _assert_evicted(list_unlinks: list[tuple[str, bool]], *, tmp_path: Path) -> None:
+    """Assert the cached ``snd-*.html`` page existed, was removed once, and is gone.
+
+    The ``.part`` staging file the cache also unlinks is ignored.
+
+    Parameters
+    ----------
+    list_unlinks : list[tuple[str, bool]]
+        The ``list_unlinks`` fixture.
+    tmp_path : pathlib.Path
+        The cache directory of the test.
+    """
+    list_pages = [
+        bool_seen
+        for str_name, bool_seen in list_unlinks
+        if str_name.startswith("snd-") and str_name.endswith(".html")
+    ]
+    assert list_pages == [True]
+    assert not list(tmp_path.rglob("snd-*"))
 
 
 def _copy_fixture(str_url: str, *, str_name: str, path_dest: Path, int_timeout_s: int = 0) -> Path:
@@ -306,7 +374,7 @@ def test_read_rejects_a_reversed_range_before_any_download(
 
 @pytest.mark.parametrize("fn_read", [read_defaults, read_renegotiations])
 def test_read_evicts_the_cached_page_on_a_layout_change(
-    *, fn_read: Callable[..., pd.DataFrame], tmp_path: Path
+    *, fn_read: Callable[..., pd.DataFrame], tmp_path: Path, list_unlinks: list[tuple[str, bool]]
 ) -> None:
     """A page that fails the contract is deleted so the next call downloads again."""
     str_name = "inadimplencias_r.html" if fn_read is read_defaults else "repactuacoes_r.html"
@@ -320,7 +388,7 @@ def test_read_evicts_the_cached_page_on_a_layout_change(
             path_cache_dir=tmp_path,
             fn_download=partial(_serve, bytes_body=bytes_page),
         )
-    assert not list(tmp_path.rglob("snd-*"))
+    _assert_evicted(list_unlinks, tmp_path=tmp_path)
 
 
 def test_read_defaults_header_without_body_rows_raises(tmp_path: Path) -> None:
@@ -484,12 +552,13 @@ def test_read_refuses_and_evicts_a_structurally_broken_page(
     fn_break: Callable[[bytes], bytes],
     str_match: str,
     tmp_path: Path,
+    list_unlinks: list[tuple[str, bool]],
 ) -> None:
     """Broken markup or a blank date raises ``ValueError`` and leaves no cached page."""
     bytes_page = fn_break((PATH_FIXTURES / str_name).read_bytes())
     with pytest.raises(ValueError, match=str_match):
         _serve_page(fn_read, bytes_page=bytes_page, tmp_path=tmp_path)
-    assert not list(tmp_path.rglob("snd-*"))
+    _assert_evicted(list_unlinks, tmp_path=tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -576,7 +645,11 @@ def test_read_renegotiations_literal_url(tmp_path: Path) -> None:
     [(read_defaults, "inadimplencias_r.html"), (read_renegotiations, "repactuacoes_r.html")],
 )
 def test_read_refuses_and_evicts_dates_outside_the_requested_range(
-    *, fn_read: Callable[..., pd.DataFrame], str_name: str, tmp_path: Path
+    *,
+    fn_read: Callable[..., pd.DataFrame],
+    str_name: str,
+    tmp_path: Path,
+    list_unlinks: list[tuple[str, bool]],
 ) -> None:
     """A page whose dates fall before ``dt_start`` raises and leaves no cached page."""
     with pytest.raises(ValueError, match="dates outside"):
@@ -587,7 +660,7 @@ def test_read_refuses_and_evicts_dates_outside_the_requested_range(
             path_cache_dir=tmp_path,
             fn_download=partial(_copy_fixture, str_name=str_name),
         )
-    assert not list(tmp_path.rglob("snd-*"))
+    _assert_evicted(list_unlinks, tmp_path=tmp_path)
 
 
 def test_read_renegotiations_range_bounds_are_inclusive(tmp_path: Path) -> None:
@@ -633,7 +706,7 @@ def _raise_assertion(*, str_html: str) -> None:
 
 
 def test_read_evicts_the_page_when_the_parser_asserts(
-    *, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    *, tmp_path: Path, list_unlinks: list[tuple[str, bool]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An ``AssertionError`` from ``HTMLParser`` becomes ``ValueError`` and evicts the page."""
     monkeypatch.setattr(
@@ -641,7 +714,7 @@ def test_read_evicts_the_page_when_the_parser_asserts(
     )
     with pytest.raises(ValueError, match="not the pinned layout"):
         _read("inadimplencias_r.html", tmp_path=tmp_path, fn_read=read_defaults)
-    assert not list(tmp_path.rglob("snd-*"))
+    _assert_evicted(list_unlinks, tmp_path=tmp_path)
 
 
 def test_read_defaults_refuses_a_notice_phrase_only_in_the_title(tmp_path: Path) -> None:
@@ -656,7 +729,9 @@ def test_read_defaults_refuses_a_notice_phrase_only_in_the_title(tmp_path: Path)
         _serve_page(read_defaults, bytes_page=bytes_page, tmp_path=tmp_path)
 
 
-def test_read_defaults_refuses_an_asset_cell_without_a_code(tmp_path: Path) -> None:
+def test_read_defaults_refuses_an_asset_cell_without_a_code(
+    *, tmp_path: Path, list_unlinks: list[tuple[str, bool]]
+) -> None:
     """An ``ATIVO`` cell lacking `` - CODE`` raises instead of becoming the asset code."""
     bytes_page = re.sub(
         rb"LORENZ\s+- LORZ12",
@@ -666,7 +741,7 @@ def test_read_defaults_refuses_an_asset_cell_without_a_code(tmp_path: Path) -> N
     )
     with pytest.raises(ValueError, match="not EMITTER - CODE"):
         _serve_page(read_defaults, bytes_page=bytes_page, tmp_path=tmp_path)
-    assert not list(tmp_path.rglob("snd-*"))
+    _assert_evicted(list_unlinks, tmp_path=tmp_path)
 
 
 def test_read_renegotiations_keeps_a_0x85_byte_in_a_cell(tmp_path: Path) -> None:
@@ -719,7 +794,11 @@ def test_read_daily_journal_data_tab_line_inside_the_text_fails_loudly() -> None
     [(read_defaults, "inadimplencias_r.html"), (read_renegotiations, "repactuacoes_r.html")],
 )
 def test_read_refuses_and_evicts_dates_after_the_upper_bound(
-    *, fn_read: Callable[..., pd.DataFrame], str_name: str, tmp_path: Path
+    *,
+    fn_read: Callable[..., pd.DataFrame],
+    str_name: str,
+    tmp_path: Path,
+    list_unlinks: list[tuple[str, bool]],
 ) -> None:
     """A page whose dates fall after ``dt_end`` raises and leaves no cached page."""
     with pytest.raises(ValueError, match="dates outside"):
@@ -730,18 +809,22 @@ def test_read_refuses_and_evicts_dates_after_the_upper_bound(
             path_cache_dir=tmp_path,
             fn_download=partial(_copy_fixture, str_name=str_name),
         )
-    assert not list(tmp_path.rglob("snd-*"))
+    _assert_evicted(list_unlinks, tmp_path=tmp_path)
 
 
 @pytest.mark.parametrize("fn_read", [read_defaults, read_renegotiations])
 @pytest.mark.parametrize("bytes_blank", [b" ", b"\n\r\n "])
 def test_read_refuses_a_blank_html_body_and_leaves_no_cached_page(
-    *, fn_read: Callable[..., pd.DataFrame], bytes_blank: bytes, tmp_path: Path
+    *,
+    fn_read: Callable[..., pd.DataFrame],
+    bytes_blank: bytes,
+    tmp_path: Path,
+    list_unlinks: list[tuple[str, bool]],
 ) -> None:
     """A blank page is neither the notice nor a table, so it is not an empty frame."""
     with pytest.raises(ValueError, match="page body is blank"):
         _serve_page(fn_read, bytes_page=bytes_blank, tmp_path=tmp_path)
-    assert not list(tmp_path.rglob("snd-*"))
+    _assert_evicted(list_unlinks, tmp_path=tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -773,3 +856,28 @@ def test_read_rejects_a_reversed_mixed_range_before_any_download(
             dt_end=DT_DAY,
             fn_download=_forbidden_download,
         )
+
+
+def test_read_daily_journal_refuses_a_quoted_pair_that_splits_a_quoted_text() -> None:
+    """A ``Data``/``Texto`` pair inside a quoted text leaves the first half's quote open."""
+    bytes_export = _BYTES_JOURNAL_HEAD + (
+        b'Data      :\t01/02/2003\r\nTexto     :\r\n"antes\r\n'
+        b"Data      :\t05/05/2005\r\nTexto     :\r\n"
+        b'depois"\r\n'
+    )
+    with pytest.raises(ValueError, match="opens a quote it never closes"):
+        read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
+
+
+def test_read_daily_journal_unquoted_pair_in_the_text_is_split_silently() -> None:
+    """Documented limit: an unquoted text holding a full pair gives an extra row, no error."""
+    bytes_export = _BYTES_JOURNAL_HEAD + (
+        b"Data      :\t01/02/2003\r\nTexto     :\r\nantes\r\n"
+        b"Data      :\t05/05/2005\r\nTexto     :\r\n"
+        b"depois\r\n"
+    )
+    df_read = read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
+    assert list(zip(df_read["DATA"], df_read["TEXTO"], strict=True)) == [
+        (date(2003, 2, 1), "antes"),
+        (date(2005, 5, 5), "depois"),
+    ]
