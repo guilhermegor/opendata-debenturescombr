@@ -49,7 +49,10 @@ def wrap_parser_error() -> Iterator[None]:
     try:
         yield
     except pd.errors.ParserError as err:
-        raise ValueError(f"SND conversions and swaps export could not be parsed: {err}") from err
+        raise ValueError(
+            f"SND conversions and swaps export could not be parsed "
+            f"(line numbers count from the header row): {err}"
+        ) from err
 
 
 @type_checker
@@ -155,8 +158,13 @@ def require_unquoted_text(df_text: pd.DataFrame) -> None:
     ValueError
         When any cell contains a double quote.
     """
-    if any(df_text[str_col].str.contains('"', regex=False, na=False).any() for str_col in df_text):
-        raise ValueError("SND conversions and swaps cell with a quote")
+    list_quoted = [
+        str_col
+        for str_col in df_text
+        if df_text[str_col].str.contains('"', regex=False, na=False).any()
+    ]
+    if list_quoted:
+        raise ValueError(f"SND conversions and swaps cell with a quote in column {list_quoted[0]}")
 
 
 @type_checker

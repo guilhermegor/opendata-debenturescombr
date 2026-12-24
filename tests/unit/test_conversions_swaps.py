@@ -334,21 +334,21 @@ def test_read_conversions_swaps_rejects_a_trailing_tab_moved_to_the_rows(tmp_pat
 
 
 @pytest.mark.parametrize(
-    ("str_old", "str_new"),
+    ("str_old", "str_new", "str_col"),
     [
-        ("AAAA11", '"AAAA11"'),
-        ("EMP", '"EMP X'),
-        ("01/11/2002", '"01/11/2002'),
-        ("\tx\t", '\t"x\t'),
-        ("Registrado", 'Registrado"'),
+        ("AAAA11", '"AAAA11"', "CODIGO_DO_ATIVO"),
+        ("EMP", '"EMP X', "NOME_DA_EMPRESA"),
+        ("01/11/2002", '"01/11/2002', "INICIO"),
+        ("\tx\t", '\t"x\t', "PARIDADE"),
+        ("Registrado", 'Registrado"', "SITUACAO"),
     ],
 )
 def test_read_conversions_swaps_rejects_a_quote_in_any_text_column(
-    *, tmp_path: Path, str_old: str, str_new: str
+    *, tmp_path: Path, str_old: str, str_new: str, str_col: str
 ) -> None:
     """A quoted data cell keeps its quotes under ``QUOTE_NONE``, so any column's is refused."""
     str_row = _STR_ROW.format(fim="").replace(str_old, str_new)
-    with pytest.raises(ValueError, match="cell with a quote"):
+    with pytest.raises(ValueError, match=f"cell with a quote in column {str_col}$"):
         _read_text(_STR_HEAD + str_row, path_cache=tmp_path)
     assert not list(tmp_path.glob("*.txt"))
 
@@ -357,7 +357,8 @@ def test_read_conversions_swaps_wraps_a_later_wider_row_parser_error(tmp_path: P
     """A normal row then a wider one fails in the pandas parse as an SND-context ValueError."""
     str_wide = _STR_ROW.format(fim="").rstrip() + "\tx\ty\tz\r\n"
     with pytest.raises(
-        ValueError, match="conversions and swaps export could not be parsed"
+        ValueError,
+        match=r"export could not be parsed \(line numbers count from the header row\)",
     ) as info:
         _read_text(_STR_HEAD + _STR_ROW.format(fim="") + str_wide, path_cache=tmp_path)
     assert type(info.value) is ValueError
