@@ -2597,10 +2597,8 @@ do cabeçalho levanta <code>ValueError</code> e é removida do cache; as aspas n
 valem. Colunas: <code>DATA_DE_SAIDA</code> como <code>date</code>, <code>ATIVO</code>, <code>EMISSOR</code> e <code>MOTIVO</code> como texto (<code>MOTIVO</code> vem
 em branco na maioria das linhas), seguidas das colunas de proveniência. O filtro incide sobre o mês
 da data de saída; mês final anterior ao inicial, <code>datetime</code> misturado com <code>date</code> ou linha de
-largura diferente do cabeçalho levantam <code>ValueError</code>, e a fonte rejeita meses futuros. Esta exportação não tem linha final, então um corte em fronteira de linha só é detectado pelo
-<code>Content-Length</code> (ou pelo <code>http.client</code>, em transferência em blocos), e não é se a fonte não enviar
-nenhum dos dois; um corte dentro da última célula (<code>MOTIVO</code>) mantém o número de tabulações da linha,
-então a checagem de largura também não o vê. Linha só de tabulações levanta <code>ValueError</code>, e o erro de
+largura diferente do cabeçalho levantam <code>ValueError</code>, e a fonte rejeita meses futuros. Esta exportação não tem linha final, mas toda faixa medida ao vivo em 24/12/2026 (e o aviso de faixa vazia) termina em CRLF; um corpo sem esse CRLF final levanta <code>ValueError</code> e a exportação é removida do cache. Um corte exatamente após um CRLF só é detectado pelo
+<code>Content-Length</code> (ou pelo <code>http.client</code>, em transferência em blocos), e não é se a fonte não enviar nenhum dos dois. Células com espaço não separável (<code>0xA0</code>) não ocorrem na fonte (0 em 4490 linhas) e não são tratadas. Linha só de tabulações levanta <code>ValueError</code>, e o erro de
 largura informa a primeira linha divergente e a largura do cabeçalho. Falha de
 transporte, status 5xx ou download menor que o <code>Content-Length</code> levantam <code>OSError</code>; status abaixo
 de 500 (4xx) levanta <code>RuntimeError</code>.</p>
@@ -2686,9 +2684,15 @@ reais inteiros com centavos, por exemplo <code>1.528.174.992.668,07</code> de me
 parâmetros <code>opcao</code> e <code>op_exc</code> filtram a <strong>categoria</strong> do corte (medido em 23/12/2026 no corte
 <code>Forma</code>: <code>opcao=1</code> devolve só <code>Escritural</code>, <code>op_exc=True</code> com <code>opcao=100</code> não devolve nada); o
 leitor fixa <code>opcao=100</code> e <code>op_exc=False</code>, isto é, todas as categorias. Um intervalo de um mês
-responde; três meses dão erro 500 e <code>dt_fim</code> anterior a <code>dt_ini</code> é recusado antes do download. Cada
-dia deve fechar: as categorias somam o <code>Total do dia</code>, uma linha com número de células diferente de
-quatro ou um bloco <code>Data do Estoque</code> não lido dá <code>ValueError</code> e a página sai do cache. A exportação
+responde; dois e três meses redirecionam (302) para <code>msgerro=Arithmetic overflow error</code> (medido em
+23/12/2026), e <code>dt_fim</code> anterior a <code>dt_ini</code> é recusado antes do download. Cada dia deve fechar: ou
+vem só com o cabeçalho (sem categoria nem total, como o corte <code>Tipo</code> em 15/12/2026) ou tem ao menos
+uma categoria e exatamente um <code>Total do dia</code>, e as categorias somam esse total (o erro traz a data,
+a coluna e as duas somas). Uma linha com número de células diferente de quatro, um bloco <code>Data do
+Estoque</code> não lido, dias sem o rodapé <code>TabelaResultado.Rodapé</code> (página cortada), um
+<code>DATA_DO_ESTOQUE</code> fora de <code>[dt_start, dt_end]</code> ou uma moeda diferente de R$ dão <code>ValueError</code> e a
+página sai do cache. Uma resposta sem o dia <code>dt_end</code> não fica no cache enquanto <code>dt_end</code> alcança <code>dt_reference</code>,
+pois o dia pode ainda não estar publicado. <code>datetime</code> e <code>pd.Timestamp</code> viram <code>date</code>. A exportação
 <code>estoquepor_re.asp</code> existe (arquivo separado por tabulação), mas um intervalo vazio
 responde 302, que o baixador recusa; por isso o leitor usa a tabela HTML.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span>
