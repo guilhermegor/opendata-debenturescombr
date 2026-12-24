@@ -412,16 +412,17 @@ def test_read_stock_by_asset_accepts_a_same_day_range_from_afternoon_to_morning(
 ) -> None:
     """The same day, 18:00 to 09:30, is one day, not a reversed range."""
     list_urls: list[str] = []
-    read_stock_by_asset(
+    int_row = BYTES_ASSET.index(b"18/12/2026")
+    bytes_one_day = BYTES_ASSET[: BYTES_ASSET.index(b"\n", int_row) + 1]
+    df_day = read_stock_by_asset(
         "EPRR11",
         dt_start=datetime(2026, 12, 18, 18, 0),
         dt_end=datetime(2026, 12, 18, 9, 30),
         dt_reference=DT_END,
         path_cache_dir=tmp_path,
-        fn_download=_serve_bytes(
-            BYTES_ASSET[: BYTES_ASSET.index(b"18/12/2026")], list_urls=list_urls
-        ),
+        fn_download=_serve_bytes(bytes_one_day, list_urls=list_urls),
     )
+    assert list(df_day["DATA"]) == [date(2026, 12, 18)]
     assert "dt_ini=18/12/2026&dt_fim=18/12/2026&" in list_urls[0]
 
 

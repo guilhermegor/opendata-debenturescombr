@@ -431,7 +431,7 @@ palavras alfanuméricas separadas por espaço único (o registro tem `SNB 11`; v
 23/12/2026 sobre os registros público e privado). Um preâmbulo que nomeie outro ativo levanta
 `ValueError` e a exportação sai do cache, assim como um preâmbulo sem `Situação` preenchida e uma exportação cortada no meio de uma
 linha, fora do contrato, com célula malformada ou com dia fora da faixa; o corte exatamente em
-fronteira de linha é recusado pela checagem de `Content-Length` (`OSError`). Para um ativo desconhecido, ou uma
+fronteira de linha é recusado pela checagem de `Content-Length` do download padrão (`OSError`; um `fn_download` injetado que não a confira fica sem essa garantia). Para um ativo desconhecido, ou uma
 faixa sem dia de estoque do ativo, a fonte responde com corpo vazio e a leitura levanta
 `OSError`.
 
