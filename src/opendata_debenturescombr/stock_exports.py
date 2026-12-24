@@ -259,11 +259,12 @@ def read_stock_by_asset(
     ValueError
         When ``str_asset`` is not a plain SND code (alphanumeric words joined by single spaces),
         ``dt_end`` precedes ``dt_start``, the export has no header row, ends mid-line, the
-        preamble names another asset, the header changed, a row has the wrong width, a cell is
-        malformed or a day falls outside the range. A refused export is deleted from the cache
-        first, so a retry downloads it again. An export cut exactly at a line boundary is not
-        caught here; the default download's Content-Length check refuses it as ``OSError``,
-        and an injected ``fn_download`` that skips that check has no such guarantee.
+        preamble names another asset or has a blank ``Situação:``, the header changed, a row
+        has the wrong width, a cell is malformed or a day falls outside the range. A refused
+        export is deleted from the cache first, so a retry downloads it again. An export cut
+        exactly at a line boundary is not caught here; the default download's Content-Length
+        check refuses it as ``OSError``, and an injected ``fn_download`` that skips
+        that check has no such guarantee.
     OSError
         When the source answers an empty body, which it does for an unknown asset and for a
         range without a stock day of the asset.

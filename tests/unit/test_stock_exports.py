@@ -1,6 +1,6 @@
 """Unit tests for the SND stock export readers (fixture-backed, no network)."""
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
@@ -158,3 +158,19 @@ def test_read_stock_by_asset_rejects_a_path_like_code_before_any_download(tmp_pa
             fn_download=mock_download,
         )
     mock_download.assert_not_called()
+
+
+def test_read_stock_by_asset_cuts_a_tz_aware_bound_to_its_own_wall_clock_day(
+    tmp_path: Path,
+) -> None:
+    """A tz-aware bound keeps its own calendar day in the URL, whatever its offset (#103)."""
+    mock_download = Mock(side_effect=_serve(PATH_ASSET))
+    read_stock_by_asset(
+        "EPRR11",
+        dt_start=datetime(2026, 12, 1, 0, 30, tzinfo=UTC),
+        dt_end=datetime(2026, 12, 21, 23, 30, tzinfo=timezone(timedelta(hours=-3))),
+        dt_reference=DT_END,
+        path_cache_dir=tmp_path,
+        fn_download=mock_download,
+    )
+    assert "dt_ini=01/12/2026&dt_fim=21/12/2026" in mock_download.call_args.kwargs["str_url"]
