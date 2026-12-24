@@ -184,10 +184,11 @@ def test_read_stock_by_asset_refuses_a_blank_asset_in_the_preamble(tmp_path: Pat
         )
 
 
-def test_read_stock_by_asset_keeps_a_blank_status_blank(tmp_path: Path) -> None:
-    """A blank status stays blank, never the next line's text."""
-    df_blank = _read_asset(BYTES_ASSET.replace(b"Registrado", b"", 1), path_cache_dir=tmp_path)
-    assert set(df_blank["SITUACAO"]) == {""}
+@pytest.mark.parametrize("bytes_blank", [b"", b"   "])
+def test_read_stock_by_asset_refuses_a_blank_status(*, tmp_path: Path, bytes_blank: bytes) -> None:
+    """An empty or space-only status is a changed preamble, not a blank status."""
+    with pytest.raises(ValueError, match="and a status"):
+        _read_asset(BYTES_ASSET.replace(b"Registrado", bytes_blank, 1), path_cache_dir=tmp_path)
 
 
 def test_read_stock_by_asset_types_the_columns_of_a_header_only_export(tmp_path: Path) -> None:
@@ -390,3 +391,63 @@ def test_strip_preamble_returns_an_exact_suffix_of_the_export(bytes_export: byte
     """The asset reader slices its preamble by length, so the body must be a pure suffix."""
     bytes_body = strip_preamble(bytes_export, str_first_label=STR_FIRST_LABEL_STOCK)
     assert bytes_export.endswith(bytes_body)
+    assert bytes_body.startswith(b"Data\t")
+    assert len(bytes_body) < len(bytes_export)
+
+
+def test_read_stock_by_period_accepts_a_date_start_and_a_datetime_end(tmp_path: Path) -> None:
+    """A ``date`` mixed with a ``datetime`` is compared as days, not a ``TypeError``."""
+    df_period = read_stock_by_period(
+        dt_start=DT_START,
+        dt_end=datetime(2026, 12, 21, 18, 0),
+        dt_reference=DT_END,
+        path_cache_dir=tmp_path,
+        fn_download=_serve_bytes(BYTES_PERIOD, list_urls=[]),
+    )
+    assert df_period["DATA"].max() == date(2026, 12, 18)
+
+
+def test_read_stock_by_asset_accepts_a_same_day_range_from_afternoon_to_morning(
+    tmp_path: Path,
+) -> None:
+    """The same day, 18:00 to 09:30, is one day, not a reversed range."""
+    list_urls: list[str] = []
+    int_row = BYTES_ASSET.index(b"18/12/2026")
+    bytes_one_day = BYTES_ASSET[: BYTES_ASSET.index(b"\n", int_row) + 1]
+    df_day = read_stock_by_asset(
+        "EPRR11",
+        dt_start=datetime(2026, 12, 18, 18, 0),
+        dt_end=datetime(2026, 12, 18, 9, 30),
+        dt_reference=DT_END,
+        path_cache_dir=tmp_path,
+        fn_download=_serve_bytes(bytes_one_day, list_urls=list_urls),
+    )
+    assert list(df_day["DATA"]) == [date(2026, 12, 18)]
+    assert "dt_ini=18/12/2026&dt_fim=18/12/2026&" in list_urls[0]
+
+
+def test_read_stock_by_period_still_refuses_a_reversed_datetime_range(tmp_path: Path) -> None:
+    """Cutting to days keeps a truly reversed range refused, before any download."""
+    mock_download = Mock()
+    with pytest.raises(ValueError, match="precedes"):
+        read_stock_by_period(
+            dt_start=datetime(2026, 12, 19, 9, 30),
+            dt_end=datetime(2026, 12, 18, 18, 0),
+            path_cache_dir=tmp_path,
+            fn_download=mock_download,
+        )
+    mock_download.assert_not_called()
+
+
+def test_read_stock_by_period_formats_a_date_max_end_into_the_url(tmp_path: Path) -> None:
+    """``date.max`` is an open end: it reaches the URL as 31/12/9999 and the read succeeds."""
+    list_urls: list[str] = []
+    df_period = read_stock_by_period(
+        dt_start=DT_START,
+        dt_end=date.max,
+        dt_reference=DT_END,
+        path_cache_dir=tmp_path,
+        fn_download=_serve_bytes(BYTES_PERIOD, list_urls=list_urls),
+    )
+    assert "&dt_fim=31/12/9999" in list_urls[0]
+    assert not df_period.empty

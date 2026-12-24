@@ -26,7 +26,7 @@ from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
 _RE_PREAMBLE = re.compile(
-    r"^Ativo:[ ]*([^\t\r\n]*?)[ ]*\t+Situa\S+o:[ ]*([^\t\r\n]*)", re.MULTILINE
+    r"^Ativo:[ ]*([^\t\r\n]*?)[ ]*\t+Situa\S+o:[ ]*([^ \t\r\n][^\t\r\n]*)", re.MULTILINE
 )
 
 
@@ -108,7 +108,7 @@ def _typed(df_text: pd.DataFrame) -> pd.DataFrame:
 
 
 @type_checker
-def _as_day(dt_bound: date) -> date:
+def as_day(dt_bound: date) -> date:
     """Cut a ``datetime`` to its day and return a plain ``date`` as is (``date.max`` is valid)."""
     return dt_bound.date() if isinstance(dt_bound, datetime) else dt_bound
 
@@ -120,7 +120,7 @@ def require_days_within(df_stock: pd.DataFrame, *, dt_start: date, dt_end: date)
     The source filters by day today (measured 2026-12-22); this catches it if that changes. A
     ``datetime`` bound is cut to its day, since ``DATA`` holds ``date`` and the two do not compare.
     """
-    dt_first, dt_last = _as_day(dt_start), _as_day(dt_end)
+    dt_first, dt_last = as_day(dt_start), as_day(dt_end)
     if not df_stock["DATA"].between(dt_first, dt_last).all():
         raise ValueError(f"SND stock export holds a day outside {dt_start}..{dt_end}")
     return df_stock
