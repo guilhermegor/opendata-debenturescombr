@@ -246,13 +246,17 @@ def _check_title(str_text: str, *, str_title: str) -> None:
     Raises
     ------
     ValueError
-        When the first non-blank line is not a name line that starts with the title.
+        When the first non-blank line is not a name line that starts with the title; the
+        message quotes that line (cut at 80 characters) and the expected title.
     """
     str_first = next((str_line for str_line in str_text.split("\n") if _clean(str_line)), "")
     str_want = upper_snake(str_title)
     is_title = f"{upper_snake(str_first)}_".startswith(f"{str_want}_")
     if (_kind(str_first), is_title) != ("name", True):
-        raise ValueError(f"participant export: unexpected title line of kind {_kind(str_first)!r}")
+        raise ValueError(
+            f"participant export: unexpected title line {_clean(str_first)[:80]!r}"
+            f" (expected a name line starting with {str_title!r})"
+        )
 
 
 @type_checker
