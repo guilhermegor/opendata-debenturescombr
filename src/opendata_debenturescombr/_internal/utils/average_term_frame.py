@@ -2,8 +2,10 @@
 
 Every column is renamed from the source label to UPPER_SNAKE (``snd_export.upper_snake``).
 Dates are ``dd/mm/yyyy``; the two term columns are years with a decimal comma (``Decimal``,
-never ``float``). Blank cells, the ``-`` placeholder and, in a date column, the text
-``Indeterminada`` (a perpetual debenture has no maturity) are missing.
+never ``float``). Blank cells and the ``-`` placeholder are missing; so is the text
+``Indeterminada`` (a perpetual
+debenture has no maturity), but only in ``DATA_DE_VENCIMENTO``: in any other date
+column it is a layout change and raises.
 """
 
 from __future__ import annotations
@@ -22,12 +24,12 @@ from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
 STR_PERPETUAL = "Indeterminada"
-TUPLE_AVERAGE_TERM_DATE_COLS = (
+TUPLE_AVERAGE_TERM_STRICT_DATE_COLS = (
     "DATA_DE_REGISTRO_CVM",
     "DATA_DE_EMISSAO",
     "DATA_DA_1A_REPACTUACAO",
-    "DATA_DE_VENCIMENTO",
 )
+STR_MATURITY_COL = "DATA_DE_VENCIMENTO"
 TUPLE_AVERAGE_TERM_DECIMAL_COLS = (
     "PRAZO_EM_ANOS_DE_VENCIMENTO",
     "PRAZO_EM_ANOS_DE_REPACTUACAO",
@@ -78,6 +80,7 @@ def _to_term_date(ser_text: pd.Series) -> pd.Series:
 
 
 _DICT_PARSERS: dict[str, Callable[[pd.Series], pd.Series]] = {
-    **dict.fromkeys(TUPLE_AVERAGE_TERM_DATE_COLS, _to_term_date),
+    **dict.fromkeys(TUPLE_AVERAGE_TERM_STRICT_DATE_COLS, _to_date),
+    STR_MATURITY_COL: _to_term_date,
     **dict.fromkeys(TUPLE_AVERAGE_TERM_DECIMAL_COLS, _to_decimal),
 }

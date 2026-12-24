@@ -102,10 +102,29 @@ def _parse_export(path_export: Path) -> pd.DataFrame:
 
 
 @type_checker
-def _parse_or_evict(path_export: Path) -> pd.DataFrame:
+def _require_rows(df_typed: pd.DataFrame, *, bool_unfiltered: bool) -> pd.DataFrame:
+    """Refuse a zero-row frame from an undated export, which covers thousands of assets."""
+    if bool_unfiltered and df_typed.empty:
+        raise ValueError("SND average term export has no rows without a date range: source broken")
+    return df_typed
+
+
+@type_checker
+def _check_range(*, dt_issue_start: date | None, dt_issue_end: date | None) -> None:
+    """Refuse a range whose start falls after its end, before any download."""
+    if (
+        dt_issue_start
+        and dt_issue_end
+        and dt_issue_start.timetuple()[:3] > dt_issue_end.timetuple()[:3]
+    ):
+        raise ValueError(f"dt_issue_start {dt_issue_start} is after dt_issue_end {dt_issue_end}")
+
+
+@type_checker
+def _parse_or_evict(path_export: Path, *, bool_unfiltered: bool) -> pd.DataFrame:
     """Parse the cached export, deleting it from the cache when the source refuses parsing."""
     try:
-        return _parse_export(path_export)
+        return _require_rows(_parse_export(path_export), bool_unfiltered=bool_unfiltered)
     except (ValueError, ContractError):
         path_export.unlink(missing_ok=True)
         raise
@@ -132,9 +151,11 @@ def read_average_term(
         ``True`` for the excluded assets only, ``False`` for the registered ones only; the
         default ``None`` leaves the filter off, as the report's own link does.
     dt_issue_start : datetime.date, optional
-        First issue day to include.
+        First issue day to include. Given alone, it keeps every asset issued on or after it
+        (measured live 2026-12-23: 677 rows from 2026-01-01, none earlier).
     dt_issue_end : datetime.date, optional
-        Last issue day to include.
+        Last issue day to include. Given alone, it keeps every asset issued on or before it
+        (measured live 2026-12-23: 1,086 rows up to 1999-12-31, none later).
     dt_reference : datetime.date, optional
         The day keying the daily cache; defaults to today.
     path_cache_dir : pathlib.Path, optional
@@ -149,18 +170,21 @@ def read_average_term(
     pd.DataFrame
         One row per asset, columns named after the source labels in UPPER_SNAKE (``EMISSOR``,
         ``ATIVO``, ``DATA_DE_VENCIMENTO``, ``PRAZO_EM_ANOS_DE_VENCIMENTO``, ...), dates as
-        ``date`` (``Indeterminada``, a perpetual debenture's maturity, is missing), terms in years
-        as ``Decimal``, then the provenance columns.
+        ``date`` (``Indeterminada``, a perpetual debenture's maturity, is missing, and so is a
+        maturity the source leaves blank or ``-``: the two are deliberately conflated), terms in
+        years as ``Decimal``, then the provenance columns.
 
     Raises
     ------
     ValueError
-        When the export has no header row, ends mid-line (cut off) or a typed column holds text
-        of another shape. A refused export is deleted from the cache first, so a retry downloads
-        it again.
+        When ``dt_issue_start`` is after ``dt_issue_end`` (raised before any download), when the
+        export has no rows although no date range was given (the source is broken), has no header
+        row, ends mid-line (cut off) or a typed column holds text of another shape. A refused
+        export is deleted from the cache first, so a retry downloads it again.
     ContractError
         When the header does not match the pinned contract; the export is evicted the same way.
     """
+    _check_range(dt_issue_start=dt_issue_start, dt_issue_end=dt_issue_end)
     str_url = _build_url(
         bool_excluded=bool_excluded,
         dt_issue_start=dt_issue_start,
@@ -176,7 +200,8 @@ def read_average_term(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    df_typed = _parse_or_evict(path_export)
+    bool_unfiltered = not any([dt_issue_start, dt_issue_end])
+    df_typed = _parse_or_evict(path_export, bool_unfiltered=bool_unfiltered)
     return stamp_provenance(
         df_typed,
         str_url=str_url,
