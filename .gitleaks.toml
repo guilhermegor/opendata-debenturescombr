@@ -1,0 +1,14 @@
+title = "opendata-debenturescombr gitleaks config"
+
+[extend]
+useDefault = true
+
+# Reason: the SND readers key their daily cache with literals such as
+# "snd-early-maturities-20000101-20261221-True" (source, start day, end day, flag). The
+# digit run and the trailing word trip generic-api-key, but they are a cache key, not a
+# credential. Scoped to tests/ and to this exact shape, for that one rule only.
+[[allowlists]]
+description = "SND daily-cache key literals in tests"
+targetRules = ["generic-api-key"]
+paths = ['''^tests/''']
+regexes = ['''snd-[a-z-]+-\d{8}-\d{8}-(?:True|False)''']

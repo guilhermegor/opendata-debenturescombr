@@ -7,3 +7,4 @@
 - [x] Redirect tests record the requests, proving which one failed
 - [x] Second malformed row in the first-offending-line test
 - [x] `NoRedirectHandler` and `read_complete` are public names
+- [x] gitleaks: narrow allowlist for the SND cache-key literal in tests (`.gitleaks.toml`, `useDefault` kept)
