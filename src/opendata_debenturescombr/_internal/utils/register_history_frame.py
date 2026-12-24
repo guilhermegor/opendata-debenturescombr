@@ -15,7 +15,8 @@ Known limit of the journal: a free-text line that itself starts with ``Data`` or
 followed by a colon and a tab cannot be told from a header, so such an export raises
 instead of parsing. A complete such pair inside a quoted text splits the entry and leaves
 its first half with an odd quote that its second half closes, which raises; inside an
-unquoted text, or with an even quote count in a half, it is not detected.
+unquoted text, with an even quote count in a half, or across two or more embedded pairs, it
+is not detected; two independent entries with stray quotes can also raise.
 """
 
 from __future__ import annotations
@@ -394,8 +395,10 @@ def _check_quotes_closed(list_entries: list[tuple[str, str]]) -> None:
     half ends with the closing quote and holds an odd number too. Asking for both halves, not
     just the unclosed first one, leaves a text such as ``"AGD" realizada em 10/05`` alone.
     Of 869 entries read live from 116 assets (2026-12-24) none matches, so there is no known
-    false positive. Not detected: a split inside an unquoted text, and one whose halves hold an
-    even number of quotes (the inner text of a half has an odd number).
+    false positive. Not detected: a split inside an unquoted text, one whose halves hold an
+    even number of quotes (the inner text of a half has an odd number), and one cut by two or
+    more embedded pairs, whose halves are not adjacent. Two independent entries with stray
+    quotes that happen to match raise too: the source's own malformed quotes are indistinguishable.
 
     Raises
     ------
@@ -404,7 +407,7 @@ def _check_quotes_closed(list_entries: list[tuple[str, str]]) -> None:
         closes with a quote and holds an odd number of them.
     """
     list_split = [
-        cls_pair[0][0] for cls_pair in _adjacent(list_entries) if _is_split_quote(cls_pair)
+        tuple_pair[0][0] for tuple_pair in _adjacent(list_entries) if _is_split_quote(tuple_pair)
     ]
     if list_split:
         raise ValueError(
@@ -468,7 +471,7 @@ def parse_daily_journal(bytes_export: bytes, *, cls_contract: FileContract) -> p
     Raises
     ------
     ValueError
-        When the header fields changed, the export has no ``Data`` / ``Texto`` entry or a
+        When the header fields changed, the export has no ``Data`` / ``Texto`` entry or
         two entries look like one split quote.
     """
     tuple_columns = ("ATIVO", "SERIE", "SITUACAO", "CRITERIO_DE_CALCULO", "DATA", "TEXTO")

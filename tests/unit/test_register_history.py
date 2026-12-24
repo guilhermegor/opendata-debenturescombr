@@ -902,3 +902,26 @@ def test_read_daily_journal_keeps_an_unwrapped_text_that_starts_with_a_quote() -
     )
     df_read = read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
     assert df_read["TEXTO"].tolist() == ['"AGD" realizada em 10/05', "segundo"]
+
+
+def test_read_daily_journal_split_by_two_pairs_is_silent() -> None:
+    """Documented limit: a quoted text cut by two embedded pairs has no adjacent halves."""
+    bytes_export = _BYTES_JOURNAL_HEAD + (
+        b'Data      :\t01/02/2003\r\nTexto     :\r\n"antes\r\n'
+        b"Data      :\t05/05/2005\r\nTexto     :\r\nmeio\r\n"
+        b"Data      :\t06/06/2006\r\nTexto     :\r\n"
+        b'depois"\r\n'
+    )
+    df_read = read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
+    assert df_read["TEXTO"].tolist() == ['"antes', "meio", 'depois"']
+
+
+def test_read_daily_journal_split_with_even_quote_counts_is_silent() -> None:
+    """Documented limit: halves holding an even number of quotes are not told from valid texts."""
+    bytes_export = _BYTES_JOURNAL_HEAD + (
+        b'Data      :\t01/02/2003\r\nTexto     :\r\n"conforme "AGD" e "RCA\r\n'
+        b"Data      :\t05/05/2005\r\nTexto     :\r\n"
+        b'depois"\r\n'
+    )
+    df_read = read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
+    assert df_read["TEXTO"].tolist() == ['"conforme "AGD" e "RCA', 'depois"']

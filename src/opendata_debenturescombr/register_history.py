@@ -404,10 +404,12 @@ def read_daily_journal(
     A complete ``Data``/``Texto`` pair inside a quoted free text splits that entry in two. When
     the first half starts with a quote and holds an odd number of quotes, and the second half
     ends with a quote and holds an odd number, the read raises. The pair inside an unquoted
-    text, or a quoted text whose halves hold an even number of quotes, leaves no mark: no
+    text, a quoted text whose halves hold an even number of quotes, or one cut by two or more
+    embedded pairs (its halves are not adjacent), leaves no mark: no
     error is raised and the extra row is returned as if it were real. No real export with such
     a pair was found (869 entries of 116 assets read on 2026-12-24), so the behaviour is
-    pinned with synthetic exports only.
+    pinned with synthetic exports only. Two independent entries with stray quotes can match
+    the same pattern and raise.
     """
     _check_asset_code(str_asset_code, bool_allow_empty=False)
     str_query = urlencode({"op_exc": "", "emissor": "", "ativo": str_asset_code})

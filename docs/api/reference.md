@@ -560,10 +560,10 @@ seriam rotuladas com o primeiro ativo), e uma linha do texto livre que comece co
 `Ativo` seguido de dois-pontos e tabulação é indistinguível de um cabeçalho, então a exportação pode levantar,
 e um par `Data`/`Texto` completo dentro do texto livre divide a entrada em duas. Se a primeira metade começa com aspas
 e tem um número ímpar delas, e a segunda termina com aspas e também tem um número ímpar, a leitura levanta `ValueError`
-(um texto como `"AGD" realizada em 10/05` não dispara a checagem). Se o texto não tem aspas, ou se as metades têm um número
-par de aspas, nada o denuncia e a linha a mais é devolvida sem nenhum erro. Nenhuma exportação real com
+(um texto como `"AGD" realizada em 10/05` não dispara a checagem). Se o texto não tem aspas, se as metades têm um número
+par de aspas, ou se ele é cortado por dois ou mais pares (as metades não ficam vizinhas), nada o denuncia e a linha a mais é devolvida sem nenhum erro. Nenhuma exportação real com
 esse par foi encontrada (869 entradas de 116 ativos, lidas em 2026-12-24), então o comportamento está fixado só por
-exportações sintéticas.
+exportações sintéticas. Duas entradas independentes com aspas soltas que casem com o mesmo padrão também levantam o erro.
 Um texto com aspas internas (`"A" e "B"`) mantém as aspas externas, pois não há como separá-las do
 conteúdo.
 
