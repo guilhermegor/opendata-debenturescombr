@@ -569,16 +569,22 @@ def test_empty_export_warning_reaches_a_plain_stdlib_logger(
 def test_a_logger_adapter_is_refused_by_the_runtime_type_check(
     *, str_kind: str, tmp_path: Path
 ) -> None:
-    """``LoggerAdapter`` is no ``Logger``: every reader refuses it with a ``TypeError``."""
+    """A ``LoggerAdapter`` is no ``LogEmitter``: every reader refuses it with a ``TypeError``."""
     fn_reader, path_fixture, _ = _DICT_READERS[str_kind]
     fn_download = partial(_write_export, bytes_export=path_fixture.read_bytes(), list_urls=[])
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="adapter-refused"):
         fn_reader(
             dt_reference=DT_DAY,
             path_cache_dir=tmp_path,
-            cls_logger=logging.LoggerAdapter(logging.getLogger("consumer"), {}),
+            cls_logger=logging.LoggerAdapter(logging.getLogger("adapter-refused"), {}),
             fn_download=fn_download,
         )
+
+
+def test_an_emitter_over_a_logger_adapter_is_refused() -> None:
+    """``LogEmitter`` takes a ``Logger``, so wrapping the adapter itself fails too."""
+    with pytest.raises(TypeError, match="adapter-wrapped"):
+        LogEmitter(logging.LoggerAdapter(logging.getLogger("adapter-wrapped"), {}))
 
 
 @pytest.mark.parametrize("str_bad", ["abc", "-5", "0.123", "12.5", "1.23"])
