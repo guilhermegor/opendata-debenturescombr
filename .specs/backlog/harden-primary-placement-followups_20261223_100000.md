@@ -15,3 +15,4 @@ Ledger for the follow-ups of `read_placement_commission`, `read_placement_destin
 - [x] An all-empty unnamed column is dropped; tested
 - [x] Review 6486926230: unnamed-column test asserts exact columns and changed bytes; later wide row tested with eviction; `_Normaliser`; `cls_logger` docs
 - [ ] Held: default logger name now comes from `LogEmitter` (release note); re-exporting `LogEmitter` is barred by `check_all_exports`
+- [ ] Release note for 1.0.0: behaviour change (PR #72) - the primary-placement readers' warnings now log under the default `LogEmitter` logger name, no longer the module logger; pass `cls_logger` to choose it

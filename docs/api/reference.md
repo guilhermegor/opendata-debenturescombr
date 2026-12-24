@@ -6,6 +6,21 @@ Interface pública desta biblioteca.
 
 ---
 
+## Colunas de proveniência
+
+Todo leitor acrescenta, depois das colunas da fonte, as mesmas seis colunas de proveniência:
+
+| Coluna | Conteúdo |
+|--------|----------|
+| `url` | URL exata da fonte de onde vieram as linhas |
+| `updated_at` | instante da leitura, em UTC (com fuso) |
+| `source_key` | chave do contrato do leitor, que distingue leitores que compartilham a URL |
+| `package_version` | versão desta biblioteca que produziu as linhas |
+| `ingestion_run_id` | UUID único por leitura, igual em todas as linhas dela |
+| `content_hash` | `sha256` dos bytes baixados, igual em todas as linhas |
+
+---
+
 ## Módulo: `characteristics`
 
 Lê o cadastro de debêntures do SND (exportação "Características" de
@@ -17,8 +32,8 @@ Baixa a exportação do dia (com cache diário em `$XDG_CACHE_HOME/opendata-debe
 descarta o preâmbulo de texto livre, valida as 85 colunas da fonte e devolve uma linha por
 debênture. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`CODIGO_DO_ATIVO`, `EMPRESA`,
 `ISIN`, `DATA_DE_VENCIMENTO`, ...): datas como `date`, contagens como `Int64`, taxas e valores
-nominais como `Decimal`, seguidas das colunas de proveniência `url`, `updated_at`,
-`source_key`, `package_version`, `ingestion_run_id` e `content_hash`. O separador decimal
+nominais como `Decimal`, seguidas das [colunas de proveniência](#colunas-de-proveniencia). O
+separador decimal
 segue a fonte em cada coluna: vírgula na maioria, ponto em
 `PERCENTUAL_MULTIPLICADOR_RENTABILIDADE` e `AMORTIZACAO_TAXA`; outro formato gera erro.
 
@@ -84,8 +99,8 @@ descarta o preâmbulo de texto livre, valida as 10 colunas da fonte e devolve um
 debênture negociada e dia. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`DATA`,
 `EMISSOR`, `CODIGO_DO_ATIVO`, `ISIN`, `QUANTIDADE`, `NUMERO_DE_NEGOCIOS`, `PU_MINIMO`,
 `PU_MEDIO`, `PU_MAXIMO`, `PU_DA_CURVA`): datas como `date`, contagens como `Int64`, preços e
-percentual da curva como `Decimal` (`ND` e `-` viram ausentes), seguidas das colunas de
-proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`.
+percentual da curva como `Decimal` (`ND` e `-` viram ausentes), seguidas das [colunas de
+proveniência](#colunas-de-proveniencia).
 
 ```python
 from datetime import date
@@ -127,7 +142,8 @@ Baixa a exportação das debêntures emitidas entre `dt_start` e `dt_end` (com c
 intervalo em `$XDG_CACHE_HOME/opendata-debenturescombr`), descarta o título e a linha
 `Volume Total:` e devolve uma linha por debênture. As colunas seguem os rótulos da fonte em
 UPPER_SNAKE (`CODIGO_DO_ATIVO`, `EMISSOR`, `SITUACAO`, `VOLUME_EM_MOEDA_DA_EPOCA`, ...): datas
-como `date`, o volume como `Decimal`, seguidas das colunas de proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`.
+como `date`, o volume como `Decimal`, seguidas das [colunas de
+proveniência](#colunas-de-proveniencia).
 Levanta `ValueError` quando `dt_start` é posterior a `dt_end` ou quando a exportação não traz a
 linha `Volume Total:` (download truncado). Um período sem ofertas devolve um quadro sem linhas,
 com as colunas já tipadas (datas como `date`, volume como `Decimal`).
@@ -152,8 +168,9 @@ Lê o PU histórico do SND (exportação "PU Histórico" de <https://www.debentu
 ### `read_historical_prices`
 
 Baixa a exportação de preços unitários (PU) das debêntures entre `dt_start` e `dt_end` (ambos
-obrigatórios, inclusivos) e devolve uma linha por ativo e data, com as colunas de proveniência
-`url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. Um período sem preços (fim de semana, feriado, data futura) devolve um
+obrigatórios, inclusivos) e devolve uma linha por ativo e data, com as [colunas de
+proveniência](#colunas-de-proveniencia). Um período sem preços (fim de semana, feriado, data
+futura) devolve um
 quadro vazio com as colunas tipadas; um download cortado levanta `ValueError`.
 
 ```python
@@ -182,7 +199,7 @@ Baixa a exportação do dia (com cache diário em `$XDG_CACHE_HOME/opendata-debe
 descarta o preâmbulo de texto livre, valida as 6 colunas da fonte e devolve uma linha por
 evento e ativo. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`DATA`, `ATIVO`,
 `TIPO_DE_EVENTO`, `PU_DE_EVENTO`, `SITUACAO`, `LIQUIDACAO`): `DATA` como `date`, `PU_DE_EVENTO`
-como `Decimal`, seguidas das colunas de proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`.
+como `Decimal`, seguidas das [colunas de proveniência](#colunas-de-proveniencia).
 
 A URL não aceita parâmetros e devolve o histórico inteiro (medido em 2026-12-22: cerca de
 142 mil linhas desde 2001-02-01, eventos `Registrado` e `Excluído`), não um único dia;
@@ -216,7 +233,7 @@ descarta o preâmbulo de texto livre, valida as 8 colunas da fonte e devolve uma
 evento agendado (juros, amortização, prêmio, vencimento...). As colunas seguem os rótulos da
 fonte em UPPER_SNAKE (`DATA_DO_EVENTO`, `DATA_DO_PAGAMENTO`, `EMISSOR`, `ATIVO`, `EVENTO`,
 `TIPO`, `TAXA_PERCENTUAL`, `LIQUIDACAO`): datas como `date`, a taxa como `Decimal`, seguidas
-das colunas de proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`.
+das [colunas de proveniência](#colunas-de-proveniencia).
 
 A URL não aceita parâmetros e responde sempre com todos os eventos agendados a partir do dia
 seguinte à geração (medido em 2026-12-22: cerca de 94 500 linhas, de 2026-12-23 a 2099-12-31,
@@ -253,7 +270,7 @@ exportação cortada (sem a linha final `Total`) é recusada com `ValueError` e 
 cache; uma linha sem código de ativo, além do `Total`, também é recusada.
 As colunas seguem os rótulos da fonte em UPPER_SNAKE (`DATA_DO_EVENTO`, `ATIVO`, `EMISSOR`,
 `ESTOQUE_EM`, ...): datas como `date`, `VOLUME_EMITIDO` e `ESTOQUE_EM` como `Decimal`, seguidas
-das colunas de proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. A data de geração do rótulo
+das [colunas de proveniência](#colunas-de-proveniencia). A data de geração do rótulo
 `Estoque em dd/mm/aaaa` é removida e a linha final `Total` é descartada.
 
 ```python
@@ -268,24 +285,30 @@ A URL da exportação lida por `read_stock_to_mature`, gravada na coluna `url` d
 
 ### `read_agentes_fiduciarios`, `read_bancos_mandatarios`, `read_coordenadores`, `read_instituicoes_depositarias`
 
-Assinatura de cada um: `(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`.
+Assinatura de cada um: `(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True,
+fn_download=download_file) -> pd.DataFrame`.
 
 Leem os registros de participantes do SND, que são blocos (nome, contato, ativos atendidos) e não
 tabelas, e devolvem uma linha por par participante-ativo, com cache diário. Colunas: `CONTATO`,
-`TELEFONE`, `EMISSORES`, `ATIVOS` e `SITUACAO` (rótulos do arquivo), `INFERIDO_PARTICIPANTE` (a linha
-de nome, sem rótulo na fonte) e a proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`.
+`TELEFONE`, `EMISSORES`, `ATIVOS` e `SITUACAO` (rótulos do arquivo), `INFERIDO_PARTICIPANTE` (a
+linha
+de nome, sem rótulo na fonte) e as [colunas de proveniência](#colunas-de-proveniencia).
 
 O leitor recusa com `ValueError` (e apaga o arquivo do cache) uma exportação cuja primeira linha não
-é o título esperado do relatório; cujas linhas de contato não trazem `Contato:` e `Telefone:` uma vez
-cada, nessa ordem; com uma linha de cabeçalho `Emissores/Ativos/Situação` fora de um bloco recém-aberto;
+é o título esperado do relatório; cujas linhas de contato não trazem `Contato:` e `Telefone:` uma
+vez
+cada, nessa ordem; com uma linha de cabeçalho `Emissores/Ativos/Situação` fora de um bloco
+recém-aberto;
 com um bloco cortado ou seguido de um novo nome antes do seu cabeçalho; ou, em
-`read_instituicoes_depositarias`, sem nenhum bloco de participante além das linhas de ativos iniciais.
+`read_instituicoes_depositarias`, sem nenhum bloco de participante além das linhas de ativos
+iniciais.
 O título só casa em fronteira de palavra (`Título` não aceita `TítuloExtra`).
 
 Limites: um download cortado é recusado pela checagem de `Content-Length` do download compartilhado
 (as quatro exportações declaram o tamanho, medido em 2026-12-23), mesmo quando o corte cai numa
 quebra de linha. Um cabeçalho de ativos renomeado depois de um bloco perdido (sem nome e contato) é
-uma linha de dois tabs como qualquer ativo e é lido como ativo do participante anterior; distingui-lo
+uma linha de dois tabs como qualquer ativo e é lido como ativo do participante anterior;
+distingui-lo
 exigiria adivinhar o que é rótulo e o que é emissor, então o leitor não tenta.
 
 ```python
@@ -304,8 +327,8 @@ As URLs das exportações lidas pelos leitores acima, gravadas na coluna `url` d
 
 Lê as três exportações do mercado primário do SND (<https://www.debentures.com.br>). Cada uma
 usa o cache diário em `$XDG_CACHE_HOME/opendata-debenturescombr`, descarta o preâmbulo de texto
-livre e devolve as colunas com os rótulos da fonte em UPPER_SNAKE, seguidas das colunas de
-proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. Uma exportação cortada no meio de uma linha é recusada
+livre e devolve as colunas com os rótulos da fonte em UPPER_SNAKE, seguidas das [colunas de
+proveniência](#colunas-de-proveniencia). Uma exportação cortada no meio de uma linha é recusada
 (`ValueError`) e removida do cache, assim como qualquer exportação cujo conteúdo falhe a
 leitura; uma exportação só com cabeçalho devolve um quadro vazio com os tipos das colunas e
 registra um aviso (fica no cache como qualquer outra; use `bool_use_cache=False` para baixar de
@@ -371,13 +394,14 @@ excluídos); zero linhas sem intervalo de datas (mesmo com `bool_excluded`: ~4,9
 e ~5,1 mil excluídos em 2026-12-23) é fonte quebrada: levanta `ValueError` e a exportação é
 removida do cache. Com intervalo de datas, zero linhas é legítimo (devolve um DataFrame vazio,
 com os mesmos tipos), mas essa exportação vazia não fica no cache: a próxima leitura baixa de
-novo. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`EMISSOR`, `ATIVO`, `DATA_DE_VENCIMENTO`,
+novo. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`EMISSOR`, `ATIVO`,
+`DATA_DE_VENCIMENTO`,
 `PRAZO_EM_ANOS_DE_VENCIMENTO`, ...): datas como `date`, prazos em anos como `Decimal`; `-` e
 `Indeterminada` (debênture perpétua, sem vencimento) viram nulo, e qualquer outro texto fora do
 formato de data levanta `ValueError`; `Indeterminada` só é aceita em `DATA_DE_VENCIMENTO`, e em
 qualquer outra coluna de data é erro. Vencimento perpétuo e vencimento desconhecido (`-` ou vazio)
-viram o mesmo nulo, por desenho. Seguem as colunas de proveniência `url`, `updated_at`,
-`source_key`, `package_version`, `ingestion_run_id` e `content_hash`. Uma exportação cortada ou rejeitada é removida do cache. As duas médias do preâmbulo não são
+viram o mesmo nulo, por desenho. Seguem as [colunas de proveniência](#colunas-de-proveniencia). Uma
+exportação cortada ou rejeitada é removida do cache. As duas médias do preâmbulo não são
 devolvidas: a média simples dos prazos das linhas (29,5 anos em 2026-12-22) não reproduz o 6,8 da
 fonte.
 
@@ -409,7 +433,9 @@ linhas em dias úteis. Uma faixa sem dia de estoque (fim de semana, data futura)
 `dt_start` levanta `ValueError`. Uma exportação cortada no meio de uma linha, fora do contrato,
 com célula malformada ou com dia fora da faixa levanta `ValueError` e sai do cache. Um corte
 exatamente na fronteira de uma linha não é visível no conteúdo: quem o recusa é a checagem de
-`Content-Length` do download (`OSError`, nada é gravado no cache; os dois endpoints enviam `Content-Length`, medido em 23/12/2026, e um `fn_download` injetado que não o confira fica sem essa garantia).
+`Content-Length` do download (`OSError`, nada é gravado no cache; os dois endpoints enviam
+`Content-Length`, medido em 23/12/2026, e um `fn_download` injetado que não o confira fica sem essa
+garantia).
 
 ```python
 from datetime import date
@@ -431,7 +457,8 @@ palavras alfanuméricas separadas por espaço único (o registro tem `SNB 11`; v
 23/12/2026 sobre os registros público e privado). Um preâmbulo que nomeie outro ativo levanta
 `ValueError` e a exportação sai do cache, assim como uma exportação cortada no meio de uma
 linha, fora do contrato, com célula malformada ou com dia fora da faixa; o corte exatamente em
-fronteira de linha é recusado pela checagem de `Content-Length` (`OSError`). Para um ativo desconhecido, ou uma
+fronteira de linha é recusado pela checagem de `Content-Length` (`OSError`). Para um ativo
+desconhecido, ou uma
 faixa sem dia de estoque do ativo, a fonte responde com corpo vazio e a leitura levanta
 `OSError`.
 
@@ -446,13 +473,17 @@ registros excluídos. Intervalo sem resultado devolve um quadro vazio (com as co
 
 Lê "Vencimentos Antecipados". A fonte só responde dentro de uma sessão preparada por um POST em
 `vencimentosantecipados_r.asp` com as mesmas datas (`dd/mm/aaaa`); o leitor faz os dois passos com
-o mesmo cookie e recusa qualquer redirecionamento (`OSError`; `download_file` levanta `RuntimeError` nesse caso). Colunas: `DATA_DA_DECLARACOES` e `DATA_EMISSAO` como `date`, `VOLUME_EMITIDO` e
+o mesmo cookie e recusa qualquer redirecionamento (`OSError`; `download_file` levanta
+`RuntimeError` nesse caso). Colunas: `DATA_DA_DECLARACOES` e `DATA_EMISSAO` como `date`,
+`VOLUME_EMITIDO` e
 `ESTOQUE_EM_R` como `Decimal`, `ATIVO`, `EMISSOR` e `UNIDADE_MONETARIA` como texto, seguidas das
 colunas de proveniência. A linha final `Total` da fonte é descartada. O filtro `dt_start`/`dt_end`
 incide sobre a data da declaração (não a de emissão); `dt_end` anterior a `dt_start` levanta
 `ValueError` antes de qualquer download, assim como `datetime` misturado com `date`. Uma exportação
-sem a linha final `Total` (download cortado numa fronteira de linha) ou com linha de largura diferente
-do cabeçalho levanta `ValueError` e é removida do cache; as aspas não são interpretadas. Intervalo com datas futuras é rejeitado pela fonte (HTTP
+sem a linha final `Total` (download cortado numa fronteira de linha) ou com linha de largura
+diferente
+do cabeçalho levanta `ValueError` e é removida do cache; as aspas não são interpretadas. Intervalo
+com datas futuras é rejeitado pela fonte (HTTP
 500, `OSError`); intervalo passado sem resultado devolve o quadro vazio, com as colunas tipadas.
 
 ```python
@@ -469,8 +500,13 @@ Lê "Registros Excluídos". A fonte filtra por mês (`MM/AAAA`), então apenas m
 valem. Colunas: `DATA_DE_SAIDA` como `date`, `ATIVO`, `EMISSOR` e `MOTIVO` como texto (`MOTIVO` vem
 em branco na maioria das linhas), seguidas das colunas de proveniência. O filtro incide sobre o mês
 da data de saída; mês final anterior ao inicial, `datetime` misturado com `date` ou linha de
-largura diferente do cabeçalho levantam `ValueError`, e a fonte rejeita meses futuros. Esta exportação não tem linha final, mas toda faixa medida ao vivo em 24/12/2026 (e o aviso de faixa vazia) termina em CRLF; um corpo sem esse CRLF final levanta `ValueError` e a exportação é removida do cache. Um corte exatamente após um CRLF só é detectado pelo
-`Content-Length` (ou pelo `http.client`, em transferência em blocos), e não é se a fonte não enviar nenhum dos dois. Células com espaço não separável (`0xA0`) não ocorrem na fonte (0 em 4490 linhas) e não são tratadas. Linha só de tabulações levanta `ValueError`, e o erro de
+largura diferente do cabeçalho levantam `ValueError`, e a fonte rejeita meses futuros. Esta
+exportação não tem linha final, mas toda faixa medida ao vivo em 24/12/2026 (e o aviso de faixa
+vazia) termina em CRLF; um corpo sem esse CRLF final levanta `ValueError` e a exportação é removida
+do cache. Um corte exatamente após um CRLF só é detectado pelo
+`Content-Length` (ou pelo `http.client`, em transferência em blocos), e não é se a fonte não enviar
+nenhum dos dois. Células com espaço não separável (`0xA0`) não ocorrem na fonte (0 em 4490 linhas)
+e não são tratadas. Linha só de tabulações levanta `ValueError`, e o erro de
 largura informa a primeira linha divergente e a largura do cabeçalho. Falha de
 transporte, status 5xx ou download menor que o `Content-Length` levantam `OSError`; status abaixo
 de 500 (4xx) levanta `RuntimeError`.
@@ -488,16 +524,20 @@ Lê a exportação "Conversões / Permutas" do SND de <https://www.debentures.co
 ### `read_conversions_swaps(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, fn_download=download_file) -> pd.DataFrame`
 
 Baixa a exportação do dia (com cache diário), descarta o preâmbulo e a legenda `NOTAS:`, valida
-as 7 colunas da fonte e devolve uma linha por linha da fonte (a exportação lista só debêntures conversíveis ou permutáveis; a de 2026-12-21 trazia seis linhas, todas de um emissor): `CODIGO_DO_ATIVO`, `NOME_DA_EMPRESA`,
-`INICIO` e `FIM` (`date`), `CLASSE`, `PARIDADE` e `SITUACAO`, seguidas das colunas de
-proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. `FIM` fica vazio quando a fonte diz `Indeterminada` (ou
+as 7 colunas da fonte e devolve uma linha por linha da fonte (a exportação lista só debêntures
+conversíveis ou permutáveis; a de 2026-12-21 trazia seis linhas, todas de um emissor):
+`CODIGO_DO_ATIVO`, `NOME_DA_EMPRESA`,
+`INICIO` e `FIM` (`date`), `CLASSE`, `PARIDADE` e `SITUACAO`, seguidas das [colunas de
+proveniência](#colunas-de-proveniencia). `FIM` fica vazio quando a fonte diz `Indeterminada` (ou
 `Indeterminado`, em qualquer caixa), e qualquer célula com `-` fica vazia (na exportação real,
 `CLASSE`). As células são separadas só por tabulação (aspas são texto literal). Cabeçalho com
 coluna extra, linha de largura errada (inclusive mais larga que o cabeçalho), linha sem
 `CODIGO_DO_ATIVO` ou data malformada levantam `ValueError`, e coluna obrigatória ausente levanta
 `ContractError`; ambos removem o arquivo do cache. Espaços depois da última coluna são
-preenchimento, não dado; uma linha só de espaços entre os dados e `NOTAS:` falha de propósito (a fonte
-nunca emite essa linha), e um código com aspas também. A checagem de largura roda depois da leitura do pandas, para que coluna ausente continue
+preenchimento, não dado; uma linha só de espaços entre os dados e `NOTAS:` falha de propósito (a
+fonte
+nunca emite essa linha), e um código com aspas também. A checagem de largura roda depois da leitura
+do pandas, para que coluna ausente continue
 `ContractError`.
 
 ```python
@@ -524,9 +564,15 @@ o diário é uma exportação de texto, um ativo por chamada. Uma resposta "Não
 Lê o histórico de inadimplências (`Inadimplências`) de um intervalo. A página lista uma data e,
 abaixo, cada ativo inadimplente nela; a data é repetida em cada linha. Colunas: `INFERIDO_DATA`
 (`date`; a fonte não rotula a coluna), `ATIVO` (`EMISSOR - CÓDIGO`), `MOTIVO` e
-`INFERIDO_CODIGO_DO_ATIVO`, seguidas de `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. A maior parte do histórico está em
+`INFERIDO_CODIGO_DO_ATIVO`, seguidas das [colunas de proveniência](#colunas-de-proveniencia). A
+maior parte do histórico está em
 ativos já excluídos, por isso `bool_include_excluded` vale `True` por padrão.
-O filtro de data atua sobre a data da linha de inadimplência (medido ao vivo, 2026-12-23); o código do ativo é comparado sem distinguir maiúsculas, e `dt_end` anterior a `dt_start` levanta `ValueError` antes de qualquer download (a fonte o responderia como "sem resultado"). Uma data fora do intervalo pedido, uma célula `ATIVO` que não seja `EMISSOR - CÓDIGO`, uma linha aberta antes de a anterior fechar e uma página sem linhas e sem o aviso "Não existe resposta" no texto visível levantam `ValueError` e a página em cache é descartada; as páginas HTML são lidas como latin-1.
+O filtro de data atua sobre a data da linha de inadimplência (medido ao vivo, 2026-12-23); o código
+do ativo é comparado sem distinguir maiúsculas, e `dt_end` anterior a `dt_start` levanta
+`ValueError` antes de qualquer download (a fonte o responderia como "sem resultado"). Uma data fora
+do intervalo pedido, uma célula `ATIVO` que não seja `EMISSOR - CÓDIGO`, uma linha aberta antes de
+a anterior fechar e uma página sem linhas e sem o aviso "Não existe resposta" no texto visível
+levantam `ValueError` e a página em cache é descartada; as páginas HTML são lidas como latin-1.
 
 ```python
 from datetime import date
@@ -540,25 +586,29 @@ df_inadimplencias = read_defaults(dt_start=date(2000, 1, 1), dt_end=date(2026, 1
 
 Lê o histórico de repactuações (`Repactuações`) de um intervalo. Colunas: `DATA_DE_REPACTUACAO`
 (`date`), `ATIVO`, `DELIBERACAO` (texto como `RCA - 13/01/2000`) e `INFERIDO_CODIGO_DO_ATIVO`,
-seguidas de `url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`.
+seguidas das [colunas de proveniência](#colunas-de-proveniencia).
 
 Limite conhecido: a página aceita um filtro `evento` (`AGD`/`AGE`/`RCA`), mas nenhuma combinação
 que funcione foi encontrada (com ativo vazio não retorna linhas, e sem intervalo de datas a
 página recusa a consulta). O filtro não é exposto; filtre `DELIBERACAO` no resultado.
 
-Uma página HTML com o corpo em branco (`read_defaults` e `read_renegotiations`) levanta `ValueError` e não
+Uma página HTML com o corpo em branco (`read_defaults` e `read_renegotiations`) levanta
+`ValueError` e não
 fica no cache; ela não é a resposta "Não existe resposta", que é o único resultado vazio.
 
 ### `read_daily_journal(str_asset_code, *, fn_download=download_file) -> pd.DataFrame`
 
 Lê o diário (`Diário`) de um ativo: uma linha por entrada `Data` / `Texto`, com `ATIVO`, `SERIE`,
-`SITUACAO` e `CRITERIO_DE_CALCULO` repetidos, `DATA` (`date`) e `TEXTO` (texto livre), seguidos de
-`url`, `updated_at`, `source_key`, `package_version`, `ingestion_run_id` e `content_hash`. Não usa o cache diário, que recusa arquivos vazios.
+`SITUACAO` e `CRITERIO_DE_CALCULO` repetidos, `DATA` (`date`) e `TEXTO` (texto livre), seguidos das
+[colunas de proveniência](#colunas-de-proveniencia). Não usa o cache diário, que recusa arquivos
+vazios.
 
 Limites conhecidos: uma exportação com um segundo bloco `Ativo` levanta `ValueError` (as entradas
 seriam rotuladas com o primeiro ativo), e uma linha do texto livre que comece com `Data` ou
-`Ativo` seguido de dois-pontos e tabulação é indistinguível de um cabeçalho, então a exportação pode levantar,
-e um par `Data`/`Texto` completo entre aspas dentro do texto livre pode ser dividido em uma entrada a mais, sem
+`Ativo` seguido de dois-pontos e tabulação é indistinguível de um cabeçalho, então a exportação
+pode levantar,
+e um par `Data`/`Texto` completo entre aspas dentro do texto livre pode ser dividido em uma entrada
+a mais, sem
 nenhum erro.
 Um texto com aspas internas (`"A" e "B"`) mantém as aspas externas, pois não há como separá-las do
 conteúdo.
@@ -595,8 +645,11 @@ uma categoria e exatamente um `Total do dia`, e as categorias somam esse total (
 a coluna e as duas somas). Uma linha com número de células diferente de quatro, um bloco `Data do
 Estoque` não lido, dias sem o rodapé `TabelaResultado.Rodapé` (página cortada), um
 `DATA_DO_ESTOQUE` fora de `[dt_start, dt_end]` ou uma moeda diferente de R$ dão `ValueError` e a
-página sai do cache. Uma resposta sem o dia `dt_end` não fica no cache enquanto `dt_end` alcança `dt_reference`,
-pois o dia pode ainda não estar publicado. `datetime` e `pd.Timestamp` viram `date`. A exportação
+página sai do cache. Uma resposta sem o dia `dt_end` não fica no cache enquanto `dt_end` alcança
+`dt_reference`,
+pois o dia pode ainda não estar publicado. `datetime` e `pd.Timestamp` viram `date` em
+`dt_start` e `dt_end`; `dt_reference` só aceita `date` e levanta `TypeError` com um `datetime`. A
+exportação
 `estoquepor_re.asp` existe (arquivo separado por tabulação), mas um intervalo vazio
 responde 302, que o baixador recusa; por isso o leitor usa a tabela HTML.
 
@@ -616,13 +669,15 @@ A URL de `estoquepor_r.asp`; a coluna `url` de cada linha traz a consulta comple
 
 ## Adicionando novos módulos
 
-Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em `src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:
+Coloque os novos módulos em `src/<package_name>/`. Exporte os símbolos públicos em
+`src/<package_name>/__init__.py` para que quem usa a biblioteca possa fazer:
 
 ```python
 from <package_name> import my_function
 ```
 
-Siga a convenção de uma classe por arquivo: funções utilitárias sem estado compartilhado ficam no nível do módulo, e não dentro de uma classe.
+Siga a convenção de uma classe por arquivo: funções utilitárias sem estado compartilhado ficam no
+nível do módulo, e não dentro de uma classe.
 
 ---
 
