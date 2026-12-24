@@ -13,10 +13,8 @@ from pathlib import Path
 from urllib import parse, request
 from urllib.error import HTTPError
 
-from opendata_debenturescombr._internal.utils.http_downloader import (
-    NoRedirectHandler,
-    read_complete,
-)
+from opendata_debenturescombr._internal.utils.http_downloader import read_complete
+from opendata_debenturescombr._internal.utils.no_redirect_handler import NoRedirectHandler
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
 

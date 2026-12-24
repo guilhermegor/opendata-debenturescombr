@@ -1,12 +1,21 @@
 """Unit tests for the Content-Length check in ``download_file`` (network mocked)."""
 
-from http.client import BadStatusLine, CannotSendRequest, HTTPResponse, IncompleteRead, LineTooLong
+from http.client import (
+    BadStatusLine,
+    CannotSendRequest,
+    HTTPMessage,
+    HTTPResponse,
+    IncompleteRead,
+    LineTooLong,
+)
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from urllib import error, request
 
 import pytest
 
 from opendata_debenturescombr._internal.utils import http_downloader as mod
+from opendata_debenturescombr._internal.utils.no_redirect_handler import NoRedirectHandler
 
 
 def _response(*, bytes_body: bytes, str_length: str | None) -> MagicMock:
@@ -241,3 +250,20 @@ def test_download_file_improper_connection_state_is_not_retried(tmp_path: Path) 
     ):
         mod.download_file("https://x.test/a", path_dest=tmp_path / "out.xls")
     assert mock_open.call_count == 1
+
+
+def test_no_redirect_handler_redirect_raises_http_error_with_target() -> None:
+    """A redirect is refused with an HTTPError naming the blocked target."""
+    cls_req = request.Request("https://example.com/a")
+    with pytest.raises(error.HTTPError) as cls_exc:
+        NoRedirectHandler().redirect_request(
+            cls_req,
+            MagicMock(spec=HTTPResponse),
+            302,
+            "Found",
+            HTTPMessage(),
+            "http://169.254.169.254/",
+        )
+    assert cls_exc.value.code == 302
+    assert cls_exc.value.msg == "redirect blocked to 'http://169.254.169.254/'"
+    assert cls_exc.value.url == "https://example.com/a"

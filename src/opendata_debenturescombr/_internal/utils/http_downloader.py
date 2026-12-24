@@ -16,15 +16,16 @@ NOT followed (a redirect could hop to an internal target that bypasses the up-fr
 from __future__ import annotations
 
 from http import HTTPStatus
-from http.client import BadStatusLine, HTTPMessage, HTTPResponse, IncompleteRead, LineTooLong
+from http.client import BadStatusLine, HTTPResponse, IncompleteRead, LineTooLong
 import ipaddress
 from pathlib import Path
 import re
 import socket
-from typing import IO, TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from urllib import error, request
 from urllib.parse import urlsplit
 
+from opendata_debenturescombr._internal.utils.no_redirect_handler import NoRedirectHandler
 from opendata_debenturescombr._internal.utils.retry import retry_with_backoff
 
 
@@ -46,14 +47,11 @@ if TYPE_CHECKING:
         _F
             ``fn`` unchanged; the runtime decorator is imported in the ``else`` branch.
         """
-
-    class TypeChecker(type):
-        """Type-only stub — see src/utils/CLAUDE.md."""
 else:
     try:
-        from opendata_debenturescombr._internal.utils.typing import TypeChecker, type_checker
+        from opendata_debenturescombr._internal.utils.typing import type_checker
     except ModuleNotFoundError:
-        from opendata_debenturescombr._internal.utils.typing import TypeChecker, type_checker
+        from opendata_debenturescombr._internal.utils.typing import type_checker
 
 
 @runtime_checkable
@@ -72,48 +70,6 @@ _ALLOWED_SCHEMES: frozenset[str] = frozenset({"http", "https"})
 _DOWNLOAD_MAX_ATTEMPTS: int = 3
 _DOWNLOAD_BASE_WAIT_S: float = 2.0
 _TRANSIENT_HTTP_ERRORS: tuple[type[Exception], ...] = (IncompleteRead, BadStatusLine, LineTooLong)
-
-
-class NoRedirectHandler(request.HTTPRedirectHandler, metaclass=TypeChecker):
-    """Redirect handler that refuses to follow any redirect (SSRF guard).
-
-    ``urllib`` follows 3xx automatically through the default opener and fetches the
-    redirect target **without** re-validating its host — a classic SSRF bypass. Raising
-    here turns any redirect into an error the caller treats as a failed (broken) download.
-    """
-
-    def redirect_request(  # noqa: PLR0917, PLR6301 -- overrides the urllib handler signature
-        self,
-        req: request.Request,
-        fp: IO[bytes] | HTTPResponse,
-        code: int,
-        msg: str,
-        headers: HTTPMessage,
-        newurl: str,
-    ) -> None:
-        """Reject the redirect instead of following it.
-
-        Parameters
-        ----------
-        req : urllib.request.Request
-            The original request.
-        fp : IO[bytes] or http.client.HTTPResponse
-            The response file object.
-        code : int
-            The 3xx status code.
-        msg : str
-            The status message.
-        headers : HTTPMessage
-            The response headers.
-        newurl : str
-            The redirect target.
-
-        Raises
-        ------
-        urllib.error.HTTPError
-            Always — redirects are not followed.
-        """
-        raise error.HTTPError(req.full_url, code, f"redirect blocked to {newurl!r}", headers, fp)
 
 
 _OPENER: request.OpenerDirector = request.build_opener(NoRedirectHandler)
