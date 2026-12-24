@@ -5,14 +5,17 @@ from decimal import Decimal
 from functools import partial
 from pathlib import Path
 import shutil
+from unittest.mock import MagicMock
 
 import pandas as pd
 import pytest
 
+from opendata_debenturescombr import average_term
 from opendata_debenturescombr._internal.config.contracts import (
     CONTRACT_AVERAGE_TERM,
     STR_FIRST_LABEL_AVERAGE_TERM,
 )
+from opendata_debenturescombr._internal.utils.retry import LogEmitter
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr.average_term import URL_AVERAGE_TERM, read_average_term
 
@@ -439,3 +442,35 @@ def test_read_average_term_types_the_other_dates(
     """The registration and renegotiation dates parse to ``date`` when present."""
     ser_present = df_term[str_column].dropna()
     assert (len(ser_present) > 0, {type(obj) for obj in ser_present}) == (True, {date})
+
+
+def test_read_average_term_keys_the_cache_by_the_end_of_the_range(tmp_path: Path) -> None:
+    """Two ranges sharing a start and differing only in the end never share a cache file."""
+    list_urls = [
+        *_read_recording(
+            tmp_path, dt_issue_start=date(2026, 1, 1), dt_issue_end=date(2026, 1, 31)
+        ),
+        *_read_recording(
+            tmp_path, dt_issue_start=date(2026, 1, 1), dt_issue_end=date(2026, 2, 28)
+        ),
+    ]
+    assert (len(list_urls), len(list(tmp_path.glob("*.txt")))) == (2, 2)
+
+
+def test_read_average_term_logs_an_empty_dated_result(
+    tmp_path: Path, *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A header-only dated reply leaves a warning, so a run of them marks a broken source."""
+    mock_emitter = MagicMock(return_value=MagicMock(spec=LogEmitter))
+    monkeypatch.setattr(average_term, "LogEmitter", mock_emitter)
+    read_average_term(
+        dt_issue_start=date(2026, 1, 1),
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=partial(_record_and_serve, bytes_export=_empty_export(), list_urls=[]),
+    )
+    dict_logged = mock_emitter.return_value.log_message.call_args.kwargs
+    assert (dict_logged["str_level"], dict_logged["str_message"].rsplit(": ", 1)[0]) == (
+        "warning",
+        "SND average term returned no rows for a dated range",
+    )

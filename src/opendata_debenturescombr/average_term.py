@@ -27,6 +27,7 @@ from opendata_debenturescombr._internal.config.contracts import (
 from opendata_debenturescombr._internal.utils.average_term_frame import normalise_average_term
 from opendata_debenturescombr._internal.utils.daily_cache import (
     download_daily,
+    evict_daily_entry,
     resolve_cache_dir,
 )
 from opendata_debenturescombr._internal.utils.http_downloader import DownloadFn, download_file
@@ -34,6 +35,7 @@ from opendata_debenturescombr._internal.utils.provenance import (
     resolve_package_version,
     stamp_provenance,
 )
+from opendata_debenturescombr._internal.utils.retry import LogEmitter
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr._internal.utils.tabular_reader import ContractError, read_table
 from opendata_debenturescombr._internal.utils.typing import type_checker
@@ -77,14 +79,12 @@ def _build_url(
 
 
 @type_checker
-def _parse_export(path_export: Path) -> pd.DataFrame:
-    """Read the cached export into the typed frame, refusing one cut off mid-line.
+def _parse_export(bytes_export: bytes) -> pd.DataFrame:
+    """Parse the export bytes into the typed frame, refusing one cut off mid-line.
 
     The export writes no closing line, so a cut is detectable only as an unterminated last line.
     """
-    bytes_body = strip_preamble(
-        path_export.read_bytes(), str_first_label=STR_FIRST_LABEL_AVERAGE_TERM
-    )
+    bytes_body = strip_preamble(bytes_export, str_first_label=STR_FIRST_LABEL_AVERAGE_TERM)
     if not bytes_body.endswith(b"\n"):
         raise ValueError("SND average term export ends mid-line: cut off")
     with tempfile.TemporaryDirectory() as str_tmp:
@@ -121,26 +121,33 @@ def _check_range(*, dt_issue_start: date | None, dt_issue_end: date | None) -> N
 
 
 @type_checker
-def _parse_or_evict(path_export: Path, *, bool_undated: bool) -> pd.DataFrame:
-    """Parse the cached export, deleting it from the cache when the source refuses parsing."""
+def _parse_or_evict(bytes_export: bytes, *, path_export: Path, bool_undated: bool) -> pd.DataFrame:
+    """Parse the export, deleting it from the cache when the source refuses parsing."""
     try:
-        df_typed = _require_rows(_parse_export(path_export), bool_undated=bool_undated)
+        df_typed = _require_rows(_parse_export(bytes_export), bool_undated=bool_undated)
     except (ValueError, ContractError):
-        path_export.unlink(missing_ok=True)
+        evict_daily_entry(path_export, bytes_seen=bytes_export)
         raise
-    return _drop_empty_cache(df_typed, path_export=path_export)
+    return _drop_empty_cache(df_typed, bytes_export=bytes_export, path_export=path_export)
 
 
 @type_checker
-def _drop_empty_cache(df_typed: pd.DataFrame, *, path_export: Path) -> pd.DataFrame:
-    """Keep an empty dated result out of the cache and return the frame unchanged.
+def _drop_empty_cache(
+    df_typed: pd.DataFrame, *, bytes_export: bytes, path_export: Path
+) -> pd.DataFrame:
+    """Keep an empty dated result out of the cache, log it, and return the frame unchanged.
 
     A range matching nothing is legitimate, but a briefly broken header-only reply would
     otherwise stay cached for the whole day; the cost is one download on every repeated call
-    of that range.
+    of that range. The log line marks every such result, so a run of them for one range is the
+    sign of a broken source rather than of a range with no matches.
     """
     if df_typed.empty:
-        path_export.unlink(missing_ok=True)
+        LogEmitter().log_message(
+            str_message=f"SND average term returned no rows for a dated range: {path_export.name}",
+            str_level="warning",
+        )
+        evict_daily_entry(path_export, bytes_seen=bytes_export)
     return df_typed
 
 
@@ -196,7 +203,8 @@ def read_average_term(
         When ``dt_issue_start`` is after ``dt_issue_end`` (raised before any download), when the
         export has no rows although no date range was given (the source is broken), has no header
         row, ends mid-line (cut off) or a typed column holds text of another shape. A refused
-        export is deleted from the cache first, so a retry downloads it again.
+        export is deleted from the cache first (best-effort, and only while the file still holds
+        the refused bytes), so a retry downloads it again.
     ContractError
         When the header does not match the pinned contract; the export is evicted the same way.
     """
@@ -217,8 +225,9 @@ def read_average_term(
         fn_download=fn_download,
     )
     bool_undated = not any([dt_issue_start, dt_issue_end])
-    str_content_hash = hashlib.sha256(path_export.read_bytes()).hexdigest()
-    df_typed = _parse_or_evict(path_export, bool_undated=bool_undated)
+    bytes_export = path_export.read_bytes()
+    str_content_hash = hashlib.sha256(bytes_export).hexdigest()
+    df_typed = _parse_or_evict(bytes_export, path_export=path_export, bool_undated=bool_undated)
     return stamp_provenance(
         df_typed,
         str_url=str_url,

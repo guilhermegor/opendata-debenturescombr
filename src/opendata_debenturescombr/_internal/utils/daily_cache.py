@@ -27,6 +27,7 @@ source change?".
 
 from __future__ import annotations
 
+from contextlib import suppress
 from datetime import date, datetime
 import os
 from pathlib import Path
@@ -288,3 +289,30 @@ def _download_and_publish(str_url: str, *, path_cached: Path, fn_download: Downl
         os.replace(path_written, path_cached)
     finally:
         path_staging.unlink(missing_ok=True)
+
+
+@type_checker
+def evict_daily_entry(path_cached: Path, *, bytes_seen: bytes) -> None:
+    """Delete a cache entry the caller refused, unless another process replaced it meanwhile.
+
+    Two readers of the same day and filter set share one file. A reader that parsed a bad copy
+    must not delete the good copy a second process published after it, so the file goes only
+    while it still holds the bytes this caller refused. Eviction is best-effort: a file already
+    gone, or one that cannot be read or removed (``PermissionError``), leaves the caller's own
+    result or error untouched. The compare and the unlink are two steps, so a replacement landing
+    between them can still be lost; the cost is one extra download on the next read.
+
+    Parameters
+    ----------
+    path_cached : pathlib.Path
+        The cache entry to evict.
+    bytes_seen : bytes
+        The content this caller read and refused.
+
+    Returns
+    -------
+    None
+    """
+    with suppress(OSError):
+        if path_cached.read_bytes() == bytes_seen:
+            path_cached.unlink()
