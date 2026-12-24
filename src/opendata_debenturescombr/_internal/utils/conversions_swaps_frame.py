@@ -9,6 +9,9 @@ cells and the ``-`` placeholder (any column; ``Classe`` in the live export).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 import pandas as pd
 
 from opendata_debenturescombr._internal.config.contracts.conversions_swaps import (
@@ -25,6 +28,31 @@ from opendata_debenturescombr._internal.utils.typing import type_checker
 _DICT_LABELS = {"Inicio (dd/mm/aaaa)": "INICIO", "Fim (dd/mm/aaaa)": "FIM"}
 SET_OPEN_ENDED = frozenset({"indeterminada", "indeterminado"})
 _INT_WIDTH = len(CONTRACT_CONVERSIONS_SWAPS.tuple_required)
+
+
+@contextmanager
+@type_checker
+def wrap_parser_error() -> Iterator[None]:
+    """Turn pandas' ``ParserError`` raised inside the block into an SND-context ``ValueError``.
+
+    Yields
+    ------
+    None
+        Control to the block that parses the export body.
+
+    Raises
+    ------
+    ValueError
+        When pandas cannot parse the body (a later row wider than the header); the pandas
+        ``ParserError`` is the ``__cause__``.
+    """
+    try:
+        yield
+    except pd.errors.ParserError as err:
+        raise ValueError(
+            f"SND conversions and swaps export could not be parsed "
+            f"(line numbers count from the header row): {err}"
+        ) from err
 
 
 @type_checker
@@ -110,13 +138,16 @@ def require_asset_code(series_code: pd.Series) -> None:
 
 
 @type_checker
-def require_unquoted_code(series_code: pd.Series) -> None:
-    """Refuse an asset code holding ``"`` (a quoted data cell keeps its quotes).
+def require_unquoted_text(df_text: pd.DataFrame) -> None:
+    """Refuse a text cell holding ``"`` (a quoted data cell keeps its quotes).
+
+    The live export carries no quote in any column (measured 2026-12-24: six rows, one
+    issuer, zero ``"`` bytes), so the rule covers every column, not only the asset code.
 
     Parameters
     ----------
-    series_code : pd.Series
-        The cleaned ``CODIGO_DO_ATIVO`` column.
+    df_text : pd.DataFrame
+        The cleaned text frame, before the date columns are typed.
 
     Returns
     -------
@@ -125,10 +156,15 @@ def require_unquoted_code(series_code: pd.Series) -> None:
     Raises
     ------
     ValueError
-        When any code contains a double quote.
+        When any cell contains a double quote.
     """
-    if series_code.str.contains('"', regex=False, na=False).any():
-        raise ValueError("SND conversions and swaps asset code with a quote")
+    list_quoted = [
+        str_col
+        for str_col in df_text
+        if df_text[str_col].str.contains('"', regex=False, na=False).any()
+    ]
+    if list_quoted:
+        raise ValueError(f"SND conversions and swaps cell with a quote in column {list_quoted[0]}")
 
 
 @type_checker
@@ -151,9 +187,8 @@ def normalise_conversions_swaps(df_raw: pd.DataFrame) -> pd.DataFrame:
     ------
     ValueError
         When the header carries a column the contract does not pin, a row has no asset code
-        (blank, spaces only or the ``-`` placeholder) or one holding ``"``, or a date cell holds
-        text of another
-        shape (the layout changed).
+        (blank, spaces only or the ``-`` placeholder), any text cell holds ``"``, or a date cell
+        holds text of another shape (the layout changed).
     """
     df_named = df_raw.loc[:, ~df_raw.columns.str.startswith("Unnamed")]
     if tuple(df_named.columns) != CONTRACT_CONVERSIONS_SWAPS.tuple_required:
@@ -162,7 +197,7 @@ def normalise_conversions_swaps(df_raw: pd.DataFrame) -> pd.DataFrame:
         {_column_name(str_col): _clean_text(df_named[str_col]) for str_col in df_named.columns}
     )
     require_asset_code(df_text["CODIGO_DO_ATIVO"])
-    require_unquoted_code(df_text["CODIGO_DO_ATIVO"])
+    require_unquoted_text(df_text)
     df_text["FIM"] = df_text["FIM"].mask(df_text["FIM"].str.lower().isin(SET_OPEN_ENDED), pd.NA)
     df_text["INICIO"] = _to_date(df_text["INICIO"])
     df_text["FIM"] = _to_date(df_text["FIM"])
