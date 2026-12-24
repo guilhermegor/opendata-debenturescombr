@@ -542,3 +542,14 @@ def test_parse_stock_by_does_not_take_a_starred_total_for_a_total() -> None:
     str_starred = _row("<b>*Total do dia</b>", "1,00", "2,00", "3,00")
     with pytest.raises(ValueError, match="has 2 categories and 0"):
         _parse(_block("15/12/2026", list_rows=[STR_CATEGORY, str_starred]))
+
+
+def test_read_stock_by_evicts_a_page_that_does_not_decode(
+    *, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A page the codec refuses is deleted like any refused page (``latin-1`` never fails)."""
+    monkeypatch.setattr("opendata_debenturescombr.stock_by.STR_SND_ENCODING", "ascii")
+    path_page = _bad_page(tmp_path, str_old="Mercado", str_new="Mercádo")
+    with pytest.raises(UnicodeDecodeError):
+        _read_cached(tmp_path)
+    assert not path_page.exists()

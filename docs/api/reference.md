@@ -589,12 +589,13 @@ quadro vazio. Os valores são em R$ (`moeda=1`; `moeda=2` daria US$) e cada colu
 reais inteiros com centavos, por exemplo `1.528.174.992.668,07` de mercado em 15/12/2026. Os
 parâmetros `opcao` e `op_exc` filtram a **categoria** do corte (medido em 23/12/2026 no corte
 `Forma`: `opcao=1` devolve só `Escritural`, `op_exc=True` com `opcao=100` não devolve nada); o
-leitor fixa `opcao=100` e `op_exc=False`, isto é, todas as categorias. A fonte não tem limite de
-intervalo: ela redireciona (302) para `msgerro=Arithmetic overflow error` quando os valores somados
-estouram, e isso depende dos dias pedidos, não da quantidade (medido em 24/12/2026 no corte
-`Classe`: de 06/10 a 24/12 responde, de 24/09 a 24/10 redireciona, e os dias avulsos 01/10 e 05/10
-também); o baixador recusa o redirecionamento, então estreite o intervalo e tente de novo. Por isso
-o leitor não impõe limite de um mês. `dt_fim` anterior a `dt_ini` é recusado antes do download.
+leitor fixa `opcao=100` e `op_exc=False`, isto é, todas as categorias. Não se observou limite fixo
+de intervalo: a fonte redireciona (302) para `msgerro=Arithmetic overflow error` em alguns dias,
+aparentemente quando os valores somados estouram, seja qual for a quantidade de dias (medido em
+24/12/2026 no corte `Classe`: de 06/10 a 24/12 responde, de 24/09 a 24/10 redireciona, e os dias
+avulsos 01/10 e 05/10 também). O baixador recusa o redirecionamento; estreitar o intervalo ajuda a
+isolar o dia, mas um dia que redireciona sozinho não pode ser lido nesse corte por este leitor. Por
+isso o leitor não impõe limite de um mês. `dt_fim` anterior a `dt_ini` é recusado antes do download.
 O rótulo `Total do dia` nunca vem com asterisco (seis cortes, 55 dias cada, 24/12/2026); só o rótulo
 de categoria o traz. Um dia impresso duas vezes dá `ValueError` com a data. Cada dia deve fechar: ou
 vem só com o cabeçalho (sem categoria nem total, como o corte `Tipo` em 15/12/2026) ou tem ao menos

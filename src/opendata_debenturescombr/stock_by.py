@@ -81,8 +81,8 @@ def _parse_or_evict(
 ) -> tuple[pd.DataFrame, bytes]:
     """Parse the cached page, deleting it from the cache when the source refuses parsing."""
     bytes_page = path_page.read_bytes()
-    str_html = bytes_page.decode(STR_SND_ENCODING)
     try:
+        str_html = bytes_page.decode(STR_SND_ENCODING)
         df_stock = parse_stock_by(str_html, str_first_label=str_first_label)
         check_stock_scope(str_html, dt_start=dt_start, dt_end=dt_end)
     except (ValueError, ContractError):
@@ -134,11 +134,12 @@ def read_stock_by(
     dt_start : datetime.date
         First stock day of the range.
     dt_end : datetime.date
-        Last stock day of the range. The source has no range limit: it redirects (302) to
-        ``msgerro=Arithmetic overflow error`` when the figures it sums overflow, which depends on
-        the days asked for, not their count (measured 24/12/2026 on ``Classe``: 06/10 to 24/12
-        answers, 24/09 to 24/10 redirects, and so do the single days 01/10 and 05/10). The
-        download refuses a redirect; narrow the range and retry.
+        Last stock day of the range. No fixed range limit was observed: the source redirects (302)
+        to ``msgerro=Arithmetic overflow error`` for some days, apparently when the figures it
+        sums overflow, whatever the number of days (measured 24/12/2026 on ``Classe``: 06/10 to
+        24/12 answers, 24/09 to 24/10 redirects, and so do the single days 01/10 and 05/10). The
+        download refuses a redirect. Narrowing the range helps isolate the offending day, but a
+        day that redirects alone cannot be read for that cut through this reader.
     dt_reference : datetime.date, optional
         The day keying the daily cache; defaults to today. An answer without ``dt_end``
         among its days is not kept in the cache while ``dt_end`` reaches this day, since the
