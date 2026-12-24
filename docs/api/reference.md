@@ -590,9 +590,15 @@ reais inteiros com centavos, por exemplo `1.528.174.992.668,07` de mercado em 15
 parâmetros `opcao` e `op_exc` filtram a **categoria** do corte (medido em 23/12/2026 no corte
 `Forma`: `opcao=1` devolve só `Escritural`, `op_exc=True` com `opcao=100` não devolve nada); o
 leitor fixa `opcao=100` e `op_exc=False`, isto é, todas as categorias. Um intervalo de um mês
-responde; três meses dão erro 500 e `dt_fim` anterior a `dt_ini` é recusado antes do download. Cada
-dia deve fechar: as categorias somam o `Total do dia`, uma linha com número de células diferente de
-quatro ou um bloco `Data do Estoque` não lido dá `ValueError` e a página sai do cache. A exportação
+responde; dois e três meses redirecionam (302) para `msgerro=Arithmetic overflow error` (medido em
+23/12/2026), e `dt_fim` anterior a `dt_ini` é recusado antes do download. Cada dia deve fechar: ou
+vem só com o cabeçalho (sem categoria nem total, como o corte `Tipo` em 15/12/2026) ou tem ao menos
+uma categoria e exatamente um `Total do dia`, e as categorias somam esse total (o erro traz a data,
+a coluna e as duas somas). Uma linha com número de células diferente de quatro, um bloco `Data do
+Estoque` não lido, dias sem o rodapé `TabelaResultado.Rodapé` (página cortada), um
+`DATA_DO_ESTOQUE` fora de `[dt_start, dt_end]` ou uma moeda diferente de R$ dão `ValueError` e a
+página sai do cache. Uma resposta sem o dia `dt_end` não fica no cache enquanto `dt_end` alcança `dt_reference`,
+pois o dia pode ainda não estar publicado. `datetime` e `pd.Timestamp` viram `date`. A exportação
 `estoquepor_re.asp` existe (arquivo separado por tabulação), mas um intervalo vazio
 responde 302, que o baixador recusa; por isso o leitor usa a tabela HTML.
 
