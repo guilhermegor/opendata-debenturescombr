@@ -561,19 +561,28 @@ def test_readers_write_their_warnings_to_the_injected_logger(
     ]
 
 
+@pytest.mark.parametrize("str_kind", _LIST_KINDS)
 def test_a_stdlib_logger_is_accepted_and_receives_the_warnings(
-    *, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    *, str_kind: str, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A plain ``logging.Logger`` is wrapped internally instead of refused."""
-    bytes_padded = PATH_PROGRAMS.read_bytes() + b"PADDING\r\n"
+    """A plain ``logging.Logger`` is wrapped internally instead of refused, on every reader."""
+    fn_reader, path_fixture, _ = _DICT_READERS[str_kind]
+    bytes_padded = path_fixture.read_bytes() + b"PADDING\r\n"
     with caplog.at_level("WARNING", logger="consumer"):
-        read_distribution_programs(
+        fn_reader(
             dt_reference=DT_DAY,
             path_cache_dir=tmp_path,
             cls_logger=logging.getLogger("consumer"),
             fn_download=partial(_write_export, bytes_export=bytes_padded, list_urls=[]),
         )
-    assert [str_name for str_name, _, _ in caplog.record_tuples] == ["consumer"]
+    assert caplog.record_tuples == [
+        (
+            "consumer",
+            logging.WARNING,
+            f"SND primary placement export {_DICT_EXPORT_NAMES[str_kind]}: "
+            "dropped 1 padding row(s)",
+        )
+    ]
 
 
 @pytest.mark.parametrize("str_bad", ["abc", "-5", "0.123", "12.5", "1.23"])

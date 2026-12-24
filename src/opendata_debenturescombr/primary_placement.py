@@ -205,7 +205,8 @@ def read_placement_commission(
     cls_logger : logging.Logger or LogEmitter, optional
         Sink for every message the read writes (the cache hit/miss line, the empty-export and
         padding-row warnings). A standard-library ``logging.Logger`` is wrapped internally;
-        defaults to the library's own logger.
+        ``LogEmitter`` is an internal type, accepted for compatibility but not public API.
+        Defaults to the library's own logger.
     fn_download : DownloadFn, optional
         The download seam, injected so tests never touch the network.
 
@@ -269,7 +270,8 @@ def read_placement_destination(
     cls_logger : logging.Logger or LogEmitter, optional
         Sink for every message the read writes (the cache hit/miss line, the empty-export and
         padding-row warnings). A standard-library ``logging.Logger`` is wrapped internally;
-        defaults to the library's own logger.
+        ``LogEmitter`` is an internal type, accepted for compatibility but not public API.
+        Defaults to the library's own logger.
     fn_download : DownloadFn, optional
         The download seam, injected so tests never touch the network.
 
@@ -328,7 +330,8 @@ def read_distribution_programs(
     cls_logger : logging.Logger or LogEmitter, optional
         Sink for every message the read writes (the cache hit/miss line, the empty-export and
         padding-row warnings). A standard-library ``logging.Logger`` is wrapped internally;
-        defaults to the library's own logger.
+        ``LogEmitter`` is an internal type, accepted for compatibility but not public API.
+        Defaults to the library's own logger.
     fn_download : DownloadFn, optional
         The download seam, injected so tests never touch the network.
 
