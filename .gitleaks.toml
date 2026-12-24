@@ -1,0 +1,11 @@
+title = "opendata-debenturescombr gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "SND daily-cache key literals such as snd-early-maturities-20000101-20261221-True (source, start day, end day, flag) trip generic-api-key but are cache keys, not credentials; scoped to tests/ and to this exact shape"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^tests/''']
+regexes = ['''^snd-[a-z-]+-\d{8}-\d{8}-(?:True|False)$''']

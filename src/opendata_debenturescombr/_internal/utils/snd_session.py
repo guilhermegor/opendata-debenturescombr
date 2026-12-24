@@ -14,8 +14,8 @@ from urllib import parse, request
 from urllib.error import HTTPError
 
 from opendata_debenturescombr._internal.utils.http_downloader import (
-    _NoRedirectHandler,
-    _read_complete,
+    NoRedirectHandler,
+    read_complete,
 )
 from opendata_debenturescombr._internal.utils.typing import type_checker
 
@@ -68,7 +68,7 @@ def _fetch(
         with _open_response(
             cls_opener=cls_opener, cls_target=cls_target, int_timeout_s=int_timeout_s
         ) as cls_response:
-            return _read_complete(cls_response, str_url=cls_response.url)
+            return read_complete(cls_response, str_url=cls_response.url)
     except HTTPException as cls_err:
         raise OSError(f"Download cut short: {cls_err}") from cls_err
 
@@ -119,7 +119,7 @@ def download_primed(
         when the priming page neither lists results nor says there are none, as it does for a
         range the source rejects (a far-future one).
     """
-    cls_opener = request.build_opener(_NoRedirectHandler, request.HTTPCookieProcessor(CookieJar()))
+    cls_opener = request.build_opener(NoRedirectHandler, request.HTTPCookieProcessor(CookieJar()))
     cls_opener.addheaders = [("User-Agent", STR_BROWSER_USER_AGENT)]
     cls_prime = request.Request(  # noqa: S310 -- constant https URL
         str_prime_url, data=parse.urlencode(dict_prime_form).encode(), method="POST"

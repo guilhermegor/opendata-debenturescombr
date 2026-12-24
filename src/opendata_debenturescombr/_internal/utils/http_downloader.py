@@ -74,7 +74,7 @@ _DOWNLOAD_BASE_WAIT_S: float = 2.0
 _TRANSIENT_HTTP_ERRORS: tuple[type[Exception], ...] = (IncompleteRead, BadStatusLine, LineTooLong)
 
 
-class _NoRedirectHandler(request.HTTPRedirectHandler, metaclass=TypeChecker):
+class NoRedirectHandler(request.HTTPRedirectHandler, metaclass=TypeChecker):
     """Redirect handler that refuses to follow any redirect (SSRF guard).
 
     ``urllib`` follows 3xx automatically through the default opener and fetches the
@@ -116,7 +116,7 @@ class _NoRedirectHandler(request.HTTPRedirectHandler, metaclass=TypeChecker):
         raise error.HTTPError(req.full_url, code, f"redirect blocked to {newurl!r}", headers, fp)
 
 
-_OPENER: request.OpenerDirector = request.build_opener(_NoRedirectHandler)
+_OPENER: request.OpenerDirector = request.build_opener(NoRedirectHandler)
 
 
 @retry_with_backoff(
@@ -239,7 +239,7 @@ def _fetch_bytes(
             int_status = cls_response.status
             if not _HTTP_OK_MIN <= int_status <= _HTTP_OK_MAX:
                 raise OSError(f"Download returned status {int_status} for {str_url!r}")
-            return _read_complete(cls_response, str_url=str_url)
+            return read_complete(cls_response, str_url=str_url)
     except _TRANSIENT_HTTP_ERRORS as cls_err:
         raise OSError(f"Download cut short for {str_url!r}: {cls_err}") from cls_err
     except error.HTTPError as cls_err:
@@ -251,7 +251,7 @@ def _fetch_bytes(
 
 
 @type_checker
-def _read_complete(cls_response: HTTPResponse, *, str_url: str) -> bytes:
+def read_complete(cls_response: HTTPResponse, *, str_url: str) -> bytes:
     """Read the body and refuse one whose size differs from the declared ``Content-Length``.
 
     ``http.client`` already raises ``IncompleteRead`` on a body cut short of a declared length or
