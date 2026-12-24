@@ -6,3 +6,4 @@
 - [x] `bool_unfiltered` renamed to `bool_undated`
 - [x] Long docs line and docstring wrap fixed
 - [x] Live `Indeterminada` measurement (2026-12-23) recorded in the frame docstring
+- [ ] Docstring: the ragged wrap after "returns an" (`average_term.py`) is a source edit, left out of the docs-only #88
