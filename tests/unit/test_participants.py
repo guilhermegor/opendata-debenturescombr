@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import date
 from functools import partial
 from pathlib import Path
+import re
 import shutil
 from unittest.mock import MagicMock
 
@@ -480,6 +481,29 @@ def test_parse_contact_value_keeps_inner_colons() -> None:
 def test_parse_unexpected_title_raises(*, str_body: str) -> None:
     """The first non-blank line must be the expected title, as a name line."""
     with pytest.raises(ValueError, match="unexpected title"):
+        _parse(str_body)
+
+
+@pytest.mark.parametrize(
+    ("str_body", "str_shown"),
+    [
+        ("Outro título\r\nA\r\n", "'Outro título'"),
+        ("<html>\r\n", "'<html>'"),
+        ("\r\n \r\n", "''"),
+        ("A\tB\tC\r\n", "'A\\tB\\tC'"),
+        (f"{'x' * 100}\r\n", repr("x" * 80)),
+    ],
+    ids=["other_title", "html", "blank", "asset_first", "long_line_is_cut"],
+)
+def test_parse_unexpected_title_names_line_and_expected_title(
+    *, str_body: str, str_shown: str
+) -> None:
+    """The error quotes the offending line and the expected title, not the parser's line kind."""
+    str_message = (
+        f"participant export: unexpected title line {str_shown}"
+        " (expected a name line starting with 'Título')"
+    )
+    with pytest.raises(ValueError, match=f"^{re.escape(str_message)}$"):
         _parse(str_body)
 
 
