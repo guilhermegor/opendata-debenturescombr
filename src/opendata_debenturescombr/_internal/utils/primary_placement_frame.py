@@ -228,7 +228,8 @@ def normalise_commission(
     Raises
     ------
     ValueError
-        When a typed cell holds text of another shape (the layout changed).
+        When a typed cell holds text of another shape (the layout changed), a data row is wider
+        than the header, or a column without a name holds data.
     """
     return _normalise(
         df_raw=df_raw,
@@ -265,7 +266,8 @@ def normalise_destination(
     Raises
     ------
     ValueError
-        When a typed cell holds text of another shape (the layout changed).
+        When a typed cell holds text of another shape (the layout changed), a data row is wider
+        than the header, or a column without a name holds data.
 
     Notes
     -----
@@ -312,7 +314,8 @@ def normalise_programs(
     Raises
     ------
     ValueError
-        When a volume cell holds text of another shape (the layout changed).
+        When a volume cell holds text of another shape (the layout changed), a data row is
+        wider than the header, or a column without a name holds data.
     """
     return _normalise(
         df_raw=df_raw,
