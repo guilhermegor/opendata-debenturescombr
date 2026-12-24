@@ -41,6 +41,7 @@ from opendata_debenturescombr._internal.utils.register_exits_frame import (
     drop_noise_lines,
     require_closing_line,
     require_full_rows,
+    require_trailing_crlf,
 )
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr._internal.utils.snd_session import download_primed
@@ -147,11 +148,6 @@ def _read_text_frame(
     if tuple(df_raw.columns) != cls_contract.tuple_required:
         raise ValueError(f"{cls_contract.str_name} header differs: {list(df_raw.columns)}")
     return df_raw
-
-
-@type_checker
-def _accept_body(bytes_body: bytes) -> None:
-    """Accept any body: the excluded-registrations export has no closing line to require."""
 
 
 @type_checker
@@ -291,9 +287,9 @@ def read_excluded_registrations(
     Source: https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/registrosexcluidos_e.asp
 
     Unlike the early-maturities export, this one has no closing line, so a cut at a row boundary
-    is caught only by the ``Content-Length`` check (or by ``http.client`` on chunked framing), and
-    not at all when the source sends neither. A cut inside the last ``MOTIVO`` cell keeps the
-    tab count of the row, so the width check cannot see it either.
+    is caught by the ``Content-Length`` check (or by ``http.client`` on chunked framing) and by
+    the closing CRLF every live range ends with, which a cut inside a row lacks. A cut that lands
+    exactly after a CRLF at a row boundary is still invisible when the source sends no length.
 
     Parameters
     ----------
@@ -321,8 +317,9 @@ def read_excluded_registrations(
     ------
     ValueError
         When the month of ``dt_end`` precedes that of ``dt_start``, one is a ``datetime`` and
-        the other a plain ``date``, a row is narrower or wider than the header, the header has an
-        extra column or a date cell has another shape (the cached export is then evicted).
+        the other a plain ``date``, the export does not end with CRLF (cut short), a row is
+        narrower or wider than the header, the header has an extra column or a date cell has
+        another shape (the cached export is then evicted).
     ContractError
         When a required column is missing from the header (evicted too).
     OSError
@@ -335,7 +332,7 @@ def read_excluded_registrations(
     str_url = f"{URL_EXCLUDED_REGISTRATIONS}?mes_ini={dt_start:%m/%Y}&mes_fim={dt_end:%m/%Y}"
     df_typed, bytes_export = _read_export(
         fn_normalise=partial(normalise_typed, tuple_date_cols=TUPLE_EXCLUDED_DATE_COLS),
-        fn_check_body=_accept_body,
+        fn_check_body=require_trailing_crlf,
         str_url=str_url,
         str_key=f"snd-excluded-registrations-{dt_start:%Y%m}-{dt_end:%Y%m}",
         cls_contract=CONTRACT_EXCLUDED_REGISTRATIONS,

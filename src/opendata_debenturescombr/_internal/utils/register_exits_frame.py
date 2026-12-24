@@ -66,6 +66,28 @@ def require_closing_line(bytes_body: bytes) -> None:
 
 
 @type_checker
+def require_trailing_crlf(bytes_body: bytes) -> None:
+    r"""Refuse an excluded-registrations export that does not end with CRLF.
+
+    The export has no closing line, but every live range measured on 2026-12-24 (2019-01,
+    2020, 2022 H1, 2024-2025, 2000-2026 and the empty-range notice) ends with ``\r\n``, so a
+    download cut inside a row lacks it.
+
+    Parameters
+    ----------
+    bytes_body : bytes
+        The export from its header row on, before the noise lines are dropped.
+
+    Raises
+    ------
+    ValueError
+        If the body does not end with ``\r\n``.
+    """
+    if not bytes_body.endswith(b"\r\n"):
+        raise ValueError("Export does not end with CRLF: the download was probably cut short")
+
+
+@type_checker
 def _non_blank_lines(bytes_body: bytes) -> list[tuple[int, bytes]]:
     """Return ``(line number, line)`` for every line holding anything but spaces."""
     return [

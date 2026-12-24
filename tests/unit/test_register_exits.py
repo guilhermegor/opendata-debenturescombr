@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import shutil
 import threading
+from typing import ClassVar
 from urllib import parse
 
 import pandas as pd
@@ -19,6 +20,7 @@ from opendata_debenturescombr._internal.config.contracts import (
     CONTRACT_EARLY_MATURITIES,
     CONTRACT_EXCLUDED_REGISTRATIONS,
 )
+from opendata_debenturescombr._internal.utils.daily_cache import daily_cache_path
 from opendata_debenturescombr._internal.utils.snd_export import STR_SND_ENCODING, strip_preamble
 from opendata_debenturescombr._internal.utils.snd_session import download_primed
 from opendata_debenturescombr._internal.utils.tabular_reader import ContractError
@@ -234,7 +236,8 @@ def test_read_excluded_registrations_keeps_the_columns_when_empty(tmp_path: Path
         "ingestion_run_id",
         "content_hash",
     ]
-    assert str(df_empty["updated_at"].dtype) == "datetime64[ns, UTC]"
+    assert isinstance(df_empty["updated_at"].dtype, pd.DatetimeTZDtype)
+    assert str(df_empty["updated_at"].dt.tz) == "UTC"
     assert df_empty.empty
 
 
@@ -731,7 +734,9 @@ def test_read_early_maturities_names_the_first_wide_line(tmp_path: Path) -> None
     """With a good row before it, the error names the offending line, not the first row."""
     str_ok = "\r\n02/03/2001\tABC1\tEMI\t04/05/1999\tR$\t1,00\t0,00"
     with pytest.raises(ValueError, match="Line 3 has 7 tabs, the header has 6"):
-        _read_early_bytes(tmp_path, bytes_export=_early_export(str_rows=f"{str_ok}{str_ok}\t"))
+        _read_early_bytes(
+            tmp_path, bytes_export=_early_export(str_rows=f"{str_ok}{str_ok}\t{str_ok}\t\t")
+        )
 
 
 def test_read_early_maturities_same_day_datetimes_are_a_valid_range(tmp_path: Path) -> None:
@@ -780,8 +785,11 @@ def test_read_early_maturities_aware_and_naive_datetimes_do_not_raise_type_error
 class _RedirectHandler(BaseHTTPRequestHandler):
     """Redirect the export GET to another host, and the priming POST too on ``/r-redirect``."""
 
+    list_requests: ClassVar[list[str]] = []
+
     def do_POST(self) -> None:  # noqa: N802
         """Answer the priming POST: a redirect on ``/r-redirect``, else a 200 page."""
+        self.list_requests.append(f"POST {self.path}")
         self.send_response(302 if self.path == "/r-redirect" else 200)
         self.send_header("Location", "http://127.0.0.1:1/elsewhere")
         self.send_header("Content-Length", "0")
@@ -789,6 +797,7 @@ class _RedirectHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         """Redirect the export GET."""
+        self.list_requests.append(f"GET {self.path}")
         self.send_response(302)
         self.send_header("Location", "http://127.0.0.1:1/elsewhere")
         self.send_header("Content-Length", "0")
@@ -801,6 +810,7 @@ class _RedirectHandler(BaseHTTPRequestHandler):
 @pytest.mark.allow_network
 def test_download_primed_refuses_a_redirect(tmp_path: Path) -> None:
     """A redirect is an ``OSError`` (``download_file`` says ``RuntimeError``), nothing written."""
+    _RedirectHandler.list_requests.clear()
     cls_server = HTTPServer(("127.0.0.1", 0), _RedirectHandler)
     threading.Thread(target=cls_server.serve_forever, daemon=True).start()
     str_base = f"http://127.0.0.1:{cls_server.server_port}"
@@ -816,12 +826,16 @@ def test_download_primed_refuses_a_redirect(tmp_path: Path) -> None:
     finally:
         cls_server.shutdown()
         cls_server.server_close()
-    assert not (tmp_path / "out.txt").exists()
+    assert (_RedirectHandler.list_requests, (tmp_path / "out.txt").exists()) == (
+        ["POST /r-redirect"],
+        False,
+    )
 
 
 @pytest.mark.allow_network
 def test_download_primed_refuses_a_redirect_on_the_export_get(tmp_path: Path) -> None:
     """The priming POST answers 200, the export GET redirects: refused, nothing written."""
+    _RedirectHandler.list_requests.clear()
     cls_server = HTTPServer(("127.0.0.1", 0), _RedirectHandler)
     threading.Thread(target=cls_server.serve_forever, daemon=True).start()
     str_base = f"http://127.0.0.1:{cls_server.server_port}"
@@ -837,4 +851,38 @@ def test_download_primed_refuses_a_redirect_on_the_export_get(tmp_path: Path) ->
     finally:
         cls_server.shutdown()
         cls_server.server_close()
-    assert not (tmp_path / "out.txt").exists()
+    assert (_RedirectHandler.list_requests, (tmp_path / "out.txt").exists()) == (
+        ["POST /r", "GET /e"],
+        False,
+    )
+
+
+def test_read_excluded_registrations_export_without_trailing_crlf_is_refused(
+    tmp_path: Path,
+) -> None:
+    """A body cut inside its last row, so lacking the closing CRLF, is refused."""
+    bytes_cut = "Data de Saída\tAtivo\tEmissor\tMotivo\r\n03/01/2020\tA\tB\tC".encode(
+        STR_SND_ENCODING
+    )
+    with pytest.raises(ValueError, match="does not end with CRLF"):
+        _read_excluded_bytes(tmp_path, bytes_export=bytes_cut)
+
+
+def test_read_early_maturities_ignores_an_entry_cached_under_the_v1_key(tmp_path: Path) -> None:
+    """The v2 cache key does not serve a file written under the old key."""
+    path_old = daily_cache_path(
+        tmp_path,
+        str_key="snd-early-maturities-20000101-20261221-True",
+        dt_reference=DT_DAY,
+        str_suffix=".txt",
+    )
+    path_old.write_bytes(b"stale bytes that would fail the contract")
+    list_urls: list[str] = []
+    read_early_maturities(
+        dt_start=date(2000, 1, 1),
+        dt_end=DT_DAY,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_serve(path_fixture=PATH_EARLY, list_urls=list_urls),
+    )
+    assert len(list_urls) == 1
