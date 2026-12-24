@@ -7,8 +7,9 @@ never ``float``). Blank cells and the ``-`` placeholder are missing; so is the t
 ``DATA_DE_VENCIMENTO``: in any other date column it is a layout change and raises.
 
 That strictness is a measured decision. A live scan on 2026-12-23 of the three exports
-(``Op_exc`` Nada, True and False) found ``Indeterminada`` only in ``DATA_DE_VENCIMENTO`` (41
-rows), never in ``DATA_DE_REGISTRO_CVM``, ``DATA_DE_EMISSAO`` or ``DATA_DA_1A_REPACTUACAO``.
+(``Op_exc`` Nada, True and False) found ``Indeterminada`` only in ``DATA_DE_VENCIMENTO`` (the same
+41 assets, all excluded, in the Nada and True exports), never in ``DATA_DE_REGISTRO_CVM``,
+``DATA_DE_EMISSAO`` or ``DATA_DA_1A_REPACTUACAO``.
 """
 
 from __future__ import annotations

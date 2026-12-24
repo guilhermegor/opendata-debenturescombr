@@ -371,15 +371,13 @@ excluídos); zero linhas sem intervalo de datas (mesmo com `bool_excluded`: ~4,9
 e ~5,1 mil excluídos em 2026-12-23) é fonte quebrada: levanta `ValueError` e a exportação é
 removida do cache. Com intervalo de datas, zero linhas é legítimo (devolve um DataFrame vazio,
 com os mesmos tipos), mas essa exportação vazia não fica no cache: a próxima leitura baixa de
-novo. As colunas
-seguem os rótulos da fonte em UPPER_SNAKE (`EMISSOR`, `ATIVO`, `DATA_DE_VENCIMENTO`,
+novo. As colunas seguem os rótulos da fonte em UPPER_SNAKE (`EMISSOR`, `ATIVO`, `DATA_DE_VENCIMENTO`,
 `PRAZO_EM_ANOS_DE_VENCIMENTO`, ...): datas como `date`, prazos em anos como `Decimal`; `-` e
 `Indeterminada` (debênture perpétua, sem vencimento) viram nulo, e qualquer outro texto fora do
 formato de data levanta `ValueError`; `Indeterminada` só é aceita em `DATA_DE_VENCIMENTO`, e em
 qualquer outra coluna de data é erro. Vencimento perpétuo e vencimento desconhecido (`-` ou vazio)
-viram o mesmo nulo, por desenho. Seguem as colunas de proveniência `url`, `updated_at`, `source_key`, `package_version`,
-`ingestion_run_id` e `content_hash`. Uma
-exportação cortada ou rejeitada é removida do cache. As duas médias do preâmbulo não são
+viram o mesmo nulo, por desenho. Seguem as colunas de proveniência `url`, `updated_at`,
+`source_key`, `package_version`, `ingestion_run_id` e `content_hash`. Uma exportação cortada ou rejeitada é removida do cache. As duas médias do preâmbulo não são
 devolvidas: a média simples dos prazos das linhas (29,5 anos em 2026-12-22) não reproduz o 6,8 da
 fonte.
 

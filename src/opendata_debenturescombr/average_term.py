@@ -136,7 +136,8 @@ def _drop_empty_cache(df_typed: pd.DataFrame, *, path_export: Path) -> pd.DataFr
     """Keep an empty dated result out of the cache and return the frame unchanged.
 
     A range matching nothing is legitimate, but a briefly broken header-only reply would
-    otherwise stay cached for the whole day; the cost of not caching it is one more download.
+    otherwise stay cached for the whole day; the cost is one download on every repeated call
+    of that range.
     """
     if df_typed.empty:
         path_export.unlink(missing_ok=True)
@@ -186,6 +187,8 @@ def read_average_term(
         ``date`` (``Indeterminada``, a perpetual debenture's maturity, is missing, and so is a
         maturity the source leaves blank or ``-``: the two are deliberately conflated), terms in
         years as ``Decimal``, then the provenance columns.
+        A dated range that matches nothing returns an
+        empty frame (same dtypes), not cached: every repeated call downloads again.
 
     Raises
     ------
@@ -193,8 +196,7 @@ def read_average_term(
         When ``dt_issue_start`` is after ``dt_issue_end`` (raised before any download), when the
         export has no rows although no date range was given (the source is broken), has no header
         row, ends mid-line (cut off) or a typed column holds text of another shape. A refused
-        export is deleted from the cache first, so a retry downloads it again. A dated range
-        that matches nothing returns an empty frame and is not cached either.
+        export is deleted from the cache first, so a retry downloads it again.
     ContractError
         When the header does not match the pinned contract; the export is evicted the same way.
     """
