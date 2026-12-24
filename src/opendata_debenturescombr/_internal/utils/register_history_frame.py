@@ -14,7 +14,8 @@ and the no-break space are collapsed, so a ``0x85`` byte in a cell survives as d
 Known limit of the journal: a free-text line that itself starts with ``Data`` or ``Ativo``
 followed by a colon and a tab cannot be told from a header, so such an export raises
 instead of parsing. A complete such pair inside a quoted text splits the entry and leaves
-its first half with an unclosed quote, which raises; inside an unquoted text it is not detected.
+its first half with an odd quote that its second half closes, which raises; inside an
+unquoted text, or with an even quote count in a half, it is not detected.
 """
 
 from __future__ import annotations
@@ -368,31 +369,56 @@ def _check_single_asset(str_text: str) -> None:
 
 
 @type_checker
-def _opens_quote_without_closing(str_body: str) -> bool:
-    """Tell whether an entry text starts with a quote and does not end with one."""
+def _has_odd_quotes_at(str_body: str, *, bool_start: bool) -> bool:
+    """Tell whether a text has an odd number of quotes and one sits at the chosen end."""
     str_trimmed = str_body.strip(_STR_LINE_SPACE)
-    return str_trimmed.startswith('"') and not str_trimmed[1:].endswith('"')
+    str_edge = str_trimmed[:1] if bool_start else str_trimmed[-1:]
+    return str_edge == '"' and str_trimmed.count('"') % 2 == 1
+
+
+@type_checker
+def _is_split_quote(tuple_pair: tuple[tuple[str, str], tuple[str, str]]) -> bool:
+    """Tell whether two adjacent entries look like one quoted text cut in two."""
+    (_, str_first), (_, str_second) = tuple_pair
+    return _has_odd_quotes_at(str_first, bool_start=True) and _has_odd_quotes_at(
+        str_second, bool_start=False
+    )
 
 
 @type_checker
 def _check_quotes_closed(list_entries: list[tuple[str, str]]) -> None:
-    """Raise when a quoted entry text never closes its quote.
+    """Raise when two adjacent entries look like one quoted text split by a ``Data`` pair.
 
-    A complete ``Data`` / ``Texto`` pair inside a quoted free text splits that entry in two, and
-    its first half is left with an opening quote and no closing one. Of 869 entries read live
-    from 116 assets (2026-12-24) the 256 that start with a quote all end with one, so this
-    check has no false positive there. A split inside an unquoted text leaves no such mark and
-    is not detected.
+    A complete ``Data`` / ``Texto`` pair inside a quoted free text splits that entry in two. The
+    first half starts with the wrapping quote and holds an odd number of quotes; the second
+    half ends with the closing quote and holds an odd number too. Asking for both halves, not
+    just the unclosed first one, leaves a text such as ``"AGD" realizada em 10/05`` alone.
+    Of 869 entries read live from 116 assets (2026-12-24) none matches, so there is no known
+    false positive. Not detected: a split inside an unquoted text, and one whose halves hold an
+    even number of quotes (the inner text of a half has an odd number).
 
     Raises
     ------
     ValueError
-        When an entry text starts with a quote and does not end with one.
+        When an entry opens with a quote, holds an odd number of them, and the next entry
+        closes with a quote and holds an odd number of them.
     """
-    if any(_opens_quote_without_closing(str_body) for _, str_body in list_entries):
+    list_split = [
+        cls_pair[0][0] for cls_pair in _adjacent(list_entries) if _is_split_quote(cls_pair)
+    ]
+    if list_split:
         raise ValueError(
-            "a journal text opens a quote it never closes (a split Data / Texto pair?)"
+            f"journal entry dated {list_split[0]} and the next one look like one quoted text "
+            "split by a Data / Texto pair"
         )
+
+
+@type_checker
+def _adjacent(
+    list_entries: list[tuple[str, str]],
+) -> list[tuple[tuple[str, str], tuple[str, str]]]:
+    """Return every entry paired with the one after it."""
+    return list(zip(list_entries, list_entries[1:], strict=False))
 
 
 @type_checker
@@ -402,7 +428,8 @@ def _split_journal(str_text: str) -> tuple[list[tuple[str, str]], list[tuple[str
     Raises
     ------
     ValueError
-        When the export has no ``Data`` / ``Texto`` entry, or a quoted text is left open.
+        When the export has no ``Data`` / ``Texto`` entry, or two entries look like
+        one split quote.
     """
     _check_single_asset(str_text)
     cls_first = _RE_FIRST_ENTRY.search(str_text)
@@ -442,7 +469,7 @@ def parse_daily_journal(bytes_export: bytes, *, cls_contract: FileContract) -> p
     ------
     ValueError
         When the header fields changed, the export has no ``Data`` / ``Texto`` entry or a
-        quoted text is left open.
+        two entries look like one split quote.
     """
     tuple_columns = ("ATIVO", "SERIE", "SITUACAO", "CRITERIO_DE_CALCULO", "DATA", "TEXTO")
     str_text = bytes_export.decode(STR_ENCODING)

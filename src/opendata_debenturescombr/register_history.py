@@ -394,17 +394,20 @@ def read_daily_journal(
     ------
     ValueError
         When ``str_asset_code`` is empty or not alphanumeric, the export layout differs from
-        the pinned contract, the export holds a second asset block, or a quoted text opens a
-        quote it never closes. A free-text line that starts with ``Data`` or ``Ativo`` followed
-        by a colon and a tab is indistinguishable from a header, so such an export may raise.
+        the pinned contract, the export holds a second asset block, or two adjacent entries look
+        like one quoted text cut in two. A free-text line that starts with ``Data`` or ``Ativo``
+        followed by a colon and a tab is indistinguishable from a header, so such an export may
+        raise.
 
     Notes
     -----
-    A complete ``Data``/``Texto`` pair inside a quoted free text splits that entry in two; the
-    first half keeps an opening quote and no closing one, which raises. The same pair inside an
-    unquoted text leaves no mark: no error is raised and the extra row is returned as if it
-    were real. No real export with such a pair was found (869 entries of 116 assets read on
-    2026-12-24), so the behaviour is pinned with synthetic exports only.
+    A complete ``Data``/``Texto`` pair inside a quoted free text splits that entry in two. When
+    the first half starts with a quote and holds an odd number of quotes, and the second half
+    ends with a quote and holds an odd number, the read raises. The pair inside an unquoted
+    text, or a quoted text whose halves hold an even number of quotes, leaves no mark: no
+    error is raised and the extra row is returned as if it were real. No real export with such
+    a pair was found (869 entries of 116 assets read on 2026-12-24), so the behaviour is
+    pinned with synthetic exports only.
     """
     _check_asset_code(str_asset_code, bool_allow_empty=False)
     str_query = urlencode({"op_exc": "", "emissor": "", "ativo": str_asset_code})

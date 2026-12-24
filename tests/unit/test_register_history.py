@@ -865,7 +865,7 @@ def test_read_daily_journal_refuses_a_quoted_pair_that_splits_a_quoted_text() ->
         b"Data      :\t05/05/2005\r\nTexto     :\r\n"
         b'depois"\r\n'
     )
-    with pytest.raises(ValueError, match="opens a quote it never closes"):
+    with pytest.raises(ValueError, match="dated 01/02/2003 and the next one"):
         read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
 
 
@@ -881,3 +881,24 @@ def test_read_daily_journal_unquoted_pair_in_the_text_is_split_silently() -> Non
         (date(2003, 2, 1), "antes"),
         (date(2005, 5, 5), "depois"),
     ]
+
+
+def test_read_daily_journal_refuses_a_split_whose_first_half_ends_in_an_inner_quote() -> None:
+    """A first half ending in a quote still has an odd quote count, so the split is caught."""
+    bytes_export = _BYTES_JOURNAL_HEAD + (
+        b'Data      :\t01/02/2003\r\nTexto     :\r\n"conforme "AGD"\r\n'
+        b"Data      :\t05/05/2005\r\nTexto     :\r\n"
+        b'depois"\r\n'
+    )
+    with pytest.raises(ValueError, match="dated 01/02/2003 and the next one"):
+        read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
+
+
+def test_read_daily_journal_keeps_an_unwrapped_text_that_starts_with_a_quote() -> None:
+    """``"AGD" realizada`` opens with a quote and does not end with one, yet is one valid text."""
+    bytes_export = _BYTES_JOURNAL_HEAD + (
+        b'Data      :\t01/02/2003\r\nTexto     :\r\n"AGD" realizada em 10/05\r\n'
+        b'Data      :\t05/05/2005\r\nTexto     :\r\n"segundo"\r\n'
+    )
+    df_read = read_daily_journal("ABCD11", fn_download=partial(_serve, bytes_body=bytes_export))
+    assert df_read["TEXTO"].tolist() == ['"AGD" realizada em 10/05', "segundo"]
