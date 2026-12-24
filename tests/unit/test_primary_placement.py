@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from functools import partial
+import logging
 from pathlib import Path
 import re
 import shutil
@@ -271,6 +272,11 @@ _DICT_READERS = {
     "programs": (read_distribution_programs, PATH_PROGRAMS, 3),
 }
 _LIST_KINDS = sorted(_DICT_READERS)
+_DICT_EXPORT_NAMES = {
+    "commission": "snd-placement-commission",
+    "destination": "snd-placement-destination",
+    "programs": "snd-distribution-programs",
+}
 _URL_BASE = "https://www.debentures.com.br/exploreosnd/consultaadados/mercadoprimario/"
 
 
@@ -534,6 +540,45 @@ def test_programs_write_their_warnings_to_the_injected_logger(tmp_path: Path) ->
     assert [message for level, message in cls_recorder.list_messages if level == "warning"] == [
         "SND primary placement export snd-distribution-programs: dropped 1 padding row(s)"
     ]
+
+
+@pytest.mark.parametrize("str_kind", _LIST_KINDS)
+def test_empty_export_warning_reaches_a_plain_stdlib_logger(
+    *, str_kind: str, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A header-only export warns through ``LogEmitter(logging.Logger)`` on every reader."""
+    fn_reader, path_fixture, int_header_lines = _DICT_READERS[str_kind]
+    bytes_header = b"".join(path_fixture.read_bytes().splitlines(keepends=True)[:int_header_lines])
+    with caplog.at_level("WARNING", logger="consumer"):
+        fn_reader(
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            cls_logger=LogEmitter(logging.getLogger("consumer")),
+            fn_download=partial(_write_export, bytes_export=bytes_header, list_urls=[]),
+        )
+    assert caplog.record_tuples == [
+        (
+            "consumer",
+            logging.WARNING,
+            f"SND primary placement export {_DICT_EXPORT_NAMES[str_kind]} holds no rows",
+        )
+    ]
+
+
+@pytest.mark.parametrize("str_kind", _LIST_KINDS)
+def test_a_logger_adapter_is_refused_by_the_runtime_type_check(
+    *, str_kind: str, tmp_path: Path
+) -> None:
+    """``LoggerAdapter`` is no ``Logger``: every reader refuses it with a ``TypeError``."""
+    fn_reader, path_fixture, _ = _DICT_READERS[str_kind]
+    fn_download = partial(_write_export, bytes_export=path_fixture.read_bytes(), list_urls=[])
+    with pytest.raises(TypeError):
+        fn_reader(
+            dt_reference=DT_DAY,
+            path_cache_dir=tmp_path,
+            cls_logger=logging.LoggerAdapter(logging.getLogger("consumer"), {}),
+            fn_download=fn_download,
+        )
 
 
 @pytest.mark.parametrize("str_bad", ["abc", "-5", "0.123", "12.5", "1.23"])

@@ -314,8 +314,10 @@ para o log (o aviso nomeia a exportação); uma coluna sem nome com dados, uma l
 larga que o cabeçalho, ou uma quantidade que não seja dígitos com grupos de milhar de três
 dígitos (`abc`, `-5`, `0.123`, `12.5`), é recusada (`ValueError`; o erro de quantidade nomeia a
 coluna e o primeiro valor, o de coluna sem nome nomeia a coluna, a posição e a linha). Os avisos
-vão para `cls_logger` (um `LogEmitter`; por padrão o logger da biblioteca). Nenhuma das três
-escreve linha de fechamento.
+vão para `cls_logger` (um `LogEmitter`; por padrão o logger da biblioteca). Um
+`logging.LoggerAdapter` é recusado (`TypeError`) pela verificação de tipos em tempo de execução,
+nas três leituras, pois não é um `logging.Logger`; quem usa um adaptador passa o logger que ele
+embrulha. Nenhuma das três escreve linha de fechamento.
 
 ### `read_placement_commission(*, dt_reference=None, path_cache_dir=None, bool_use_cache=True, cls_logger=None, fn_download=download_file) -> pd.DataFrame`
 
