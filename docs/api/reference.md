@@ -589,15 +589,21 @@ quadro vazio. Os valores são em R$ (`moeda=1`; `moeda=2` daria US$) e cada colu
 reais inteiros com centavos, por exemplo `1.528.174.992.668,07` de mercado em 15/12/2026. Os
 parâmetros `opcao` e `op_exc` filtram a **categoria** do corte (medido em 23/12/2026 no corte
 `Forma`: `opcao=1` devolve só `Escritural`, `op_exc=True` com `opcao=100` não devolve nada); o
-leitor fixa `opcao=100` e `op_exc=False`, isto é, todas as categorias. Um intervalo de um mês
-responde; dois e três meses redirecionam (302) para `msgerro=Arithmetic overflow error` (medido em
-23/12/2026), e `dt_fim` anterior a `dt_ini` é recusado antes do download. Cada dia deve fechar: ou
+leitor fixa `opcao=100` e `op_exc=False`, isto é, todas as categorias. Não se observou limite fixo
+de intervalo: a fonte redireciona (302) para `msgerro=Arithmetic overflow error` em alguns dias,
+aparentemente quando os valores somados estouram, seja qual for a quantidade de dias (medido em
+24/12/2026 no corte `Classe`: de 06/10 a 24/12 responde, de 24/09 a 24/10 redireciona, e os dias
+avulsos 01/10 e 05/10 também). O baixador recusa o redirecionamento; estreitar o intervalo ajuda a
+isolar o dia, mas um dia que redireciona sozinho não pode ser lido nesse corte por este leitor. Por
+isso o leitor não impõe limite de um mês. `dt_fim` anterior a `dt_ini` é recusado antes do download.
+O rótulo `Total do dia` nunca vem com asterisco (seis cortes, 55 dias cada, 24/12/2026); só o rótulo
+de categoria o traz. Um dia impresso duas vezes dá `ValueError` com a data. Cada dia deve fechar: ou
 vem só com o cabeçalho (sem categoria nem total, como o corte `Tipo` em 15/12/2026) ou tem ao menos
 uma categoria e exatamente um `Total do dia`, e as categorias somam esse total (o erro traz a data,
 a coluna e as duas somas). Uma linha com número de células diferente de quatro, um bloco `Data do
-Estoque` não lido, dias sem o rodapé `TabelaResultado.Rodapé` (página cortada), um
-`DATA_DO_ESTOQUE` fora de `[dt_start, dt_end]` ou uma moeda diferente de R$ dão `ValueError` e a
-página sai do cache. Uma resposta sem o dia `dt_end` não fica no cache enquanto `dt_end` alcança `dt_reference`,
+Estoque` não lido, o rodapé `TabelaResultado.Rodapé` ausente depois do último dia (página cortada),
+um dia fora de `[dt_start, dt_end]` ou uma moeda diferente de R$ (também num dia só com o
+cabeçalho, que não gera linha) dão `ValueError` e a página sai do cache. Uma resposta sem o dia `dt_end` não fica no cache enquanto `dt_end` alcança `dt_reference`,
 pois o dia pode ainda não estar publicado. `datetime` e `pd.Timestamp` viram `date`. A exportação
 `estoquepor_re.asp` existe (arquivo separado por tabulação), mas um intervalo vazio
 responde 302, que o baixador recusa; por isso o leitor usa a tabela HTML.

@@ -9,14 +9,18 @@ stripped. Column names follow the source labels in UPPER_SNAKE.
 
 A day is either empty (its header and nothing else, as the ``Tipo`` cut prints a day with no
 debenture of any type) or complete: at least one category and exactly one ``Total do dia``. The
-last block must be followed by the ``TabelaResultado.Rodapé`` marker, so a page cut between days
-fails instead of returning fewer days.
+``TabelaResultado.Rodapé`` marker must come after the last block, so a page cut between days
+fails instead of returning fewer days. A day printed twice fails too, naming its date. The
+``Total do dia`` label is printed without a footnote asterisk in every cut (measured live on
+24/12/2026: six cuts, 06/10 to 23/12/2026, 55 days each); only a category label can carry one,
+so a starred total is not a total and breaks the day's shape.
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime
 import html
+from operator import itemgetter
 import re
 
 import pandas as pd
@@ -41,6 +45,12 @@ _RE_BLOCK = re.compile(
 _RE_ROW = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
 _RE_CELL = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
 _RE_TAG = re.compile(r"<[^>]+>")
+
+
+@type_checker
+def _to_date(str_date: str) -> date:
+    """Return the day of a ``dd/mm/yyyy`` block date."""
+    return datetime.strptime(str_date, "%d/%m/%Y").date()  # noqa: DTZ007
 
 
 @type_checker
@@ -103,7 +113,7 @@ def _block_records(
     _check_day_shape(list_rows[1:], str_date=str_date)
     return [
         {
-            "DATA_DO_ESTOQUE": datetime.strptime(str_date, "%d/%m/%Y").date(),  # noqa: DTZ007
+            "DATA_DO_ESTOQUE": _to_date(str_date),
             "MOEDA": str_currency.strip(),
             upper_snake(str_first_label): list_cells[0].lstrip("*").strip(),
             **{
@@ -136,33 +146,33 @@ def _check_day_totals(
 
 
 @type_checker
-def _check_days_in_range(df_stock: pd.DataFrame, *, dt_start: date, dt_end: date) -> None:
-    """Raise when a returned ``DATA_DO_ESTOQUE`` lies outside ``[dt_start, dt_end]``."""
-    ser_day = df_stock["DATA_DO_ESTOQUE"]
-    df_out = df_stock[(ser_day < dt_start) | (ser_day > dt_end)]
-    if not df_out.empty:
+def _check_block_day(str_date: str, *, dt_start: date, dt_end: date) -> None:
+    """Raise when a block's day lies outside ``[dt_start, dt_end]``."""
+    dt_day = _to_date(str_date)
+    if not dt_start <= dt_day <= dt_end:
         raise ValueError(
-            f"SND stock-by returned {df_out['DATA_DO_ESTOQUE'].iloc[0]}, outside the requested "
-            f"{dt_start} to {dt_end}"
+            f"SND stock-by returned {dt_day}, outside the requested {dt_start} to {dt_end}"
         )
 
 
 @type_checker
-def _check_currency(df_stock: pd.DataFrame) -> None:
-    """Raise when a returned ``MOEDA`` is not R$."""
-    ser_foreign = df_stock.loc[df_stock["MOEDA"] != _STR_CURRENCY, "MOEDA"]
-    if not ser_foreign.empty:
-        raise ValueError(f"SND stock-by returned currency {ser_foreign.iloc[0]!r}, not R$")
+def _check_block_currency(str_currency: str) -> None:
+    """Raise when a block's currency is not R$."""
+    if str_currency.strip() != _STR_CURRENCY:
+        raise ValueError(f"SND stock-by returned currency {str_currency.strip()!r}, not R$")
 
 
 @type_checker
-def check_stock_scope(df_stock: pd.DataFrame, *, dt_start: date, dt_end: date) -> None:
-    """Raise when a returned stock day falls outside the requested range or is not in R$.
+def check_stock_scope(str_html: str, *, dt_start: date, dt_end: date) -> None:
+    """Raise when a stock day of the page falls outside the requested range or is not in R$.
+
+    Every ``Data do Estoque`` block is checked, so a header-only day (no category, no frame
+    row) is held to the range and the currency too.
 
     Parameters
     ----------
-    df_stock : pd.DataFrame
-        The frame ``parse_stock_by`` returned.
+    str_html : str
+        The decoded ``estoquepor_r.asp`` page.
     dt_start : datetime.date
         First day asked for.
     dt_end : datetime.date
@@ -171,11 +181,12 @@ def check_stock_scope(df_stock: pd.DataFrame, *, dt_start: date, dt_end: date) -
     Raises
     ------
     ValueError
-        When a ``DATA_DO_ESTOQUE`` lies outside ``[dt_start, dt_end]`` or a ``MOEDA`` is not
-        ``R$`` (the request fixes ``moeda=1``, so either means the source ignored the query).
+        When a block's day lies outside ``[dt_start, dt_end]`` or its currency is not ``R$``
+        (the request fixes ``moeda=1``, so either means the source ignored the query).
     """
-    _check_days_in_range(df_stock, dt_start=dt_start, dt_end=dt_end)
-    _check_currency(df_stock)
+    for str_date, str_currency, _ in _RE_BLOCK.findall(str_html):
+        _check_block_day(str_date, dt_start=dt_start, dt_end=dt_end)
+        _check_block_currency(str_currency)
 
 
 @type_checker
@@ -194,9 +205,20 @@ def _require_every_block(str_html: str, *, list_blocks: list[tuple[str, str, str
 
 @type_checker
 def _require_footer(str_html: str, *, list_blocks: list[tuple[str, str, str]]) -> None:
-    """Raise when stock days are not followed by the results footer (the page was cut)."""
-    if list_blocks and _STR_FOOTER_MARK not in str_html:
+    """Raise when no results footer follows the last stock day (the page was cut)."""
+    if list_blocks and str_html.rfind(_STR_FOOTER_MARK) < str_html.rfind(_STR_BLOCK_MARK):
         raise ValueError("SND stock-by page has stock days but no results footer: cut off?")
+
+
+@type_checker
+def _require_unique_days(list_blocks: list[tuple[str, str, str]]) -> None:
+    """Raise, naming the date, when two blocks print the same stock day."""
+    ser_count = pd.Series(list(map(itemgetter(0), list_blocks)), dtype=str).value_counts()
+    ser_twice = ser_count[ser_count > 1]
+    if not ser_twice.empty:
+        raise ValueError(
+            f"SND stock-by page prints stock day {ser_twice.index[0]} {ser_twice.iloc[0]} times"
+        )
 
 
 @type_checker
@@ -222,7 +244,8 @@ def parse_stock_by(str_html: str, *, str_first_label: str) -> pd.DataFrame:
     ValueError
         When a block's header is not the cut's, an amount is malformed, or the page has no stock
         day and does not say ``Não existe resposta`` (the layout changed), a ``Data do Estoque``
-        block was skipped by the parser, stock days come without the results footer, a row is
+        block was skipped by the parser, no results footer follows the last stock day, two
+        blocks print the same day (the error names the date), a row is
         not four cells wide, a day has categories without exactly one ``Total do dia`` (or the
         reverse), or the categories of a day do not add up to its ``Total do dia`` (the error
         names the date, the column and both sums).
@@ -231,6 +254,7 @@ def parse_stock_by(str_html: str, *, str_first_label: str) -> pd.DataFrame:
     _require_known_page(str_html, list_blocks=list_blocks)
     _require_every_block(str_html, list_blocks=list_blocks)
     _require_footer(str_html, list_blocks=list_blocks)
+    _require_unique_days(list_blocks)
     list_cols = [
         "DATA_DO_ESTOQUE",
         "MOEDA",

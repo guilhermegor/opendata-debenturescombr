@@ -82,10 +82,9 @@ def _parse_or_evict(
     """Parse the cached page, deleting it from the cache when the source refuses parsing."""
     bytes_page = path_page.read_bytes()
     try:
-        df_stock = parse_stock_by(
-            bytes_page.decode(STR_SND_ENCODING), str_first_label=str_first_label
-        )
-        check_stock_scope(df_stock, dt_start=dt_start, dt_end=dt_end)
+        str_html = bytes_page.decode(STR_SND_ENCODING)
+        df_stock = parse_stock_by(str_html, str_first_label=str_first_label)
+        check_stock_scope(str_html, dt_start=dt_start, dt_end=dt_end)
     except (ValueError, ContractError):
         path_page.unlink(missing_ok=True)
         raise
@@ -135,9 +134,12 @@ def read_stock_by(
     dt_start : datetime.date
         First stock day of the range.
     dt_end : datetime.date
-        Last stock day of the range. The source answers a range of one month; two and three months
-        redirect (302) to ``msgerro=Arithmetic overflow error`` (measured 23/12/2026), so split
-        longer spans into month-sized calls.
+        Last stock day of the range. No fixed range limit was observed: the source redirects (302)
+        to ``msgerro=Arithmetic overflow error`` for some days, apparently when the figures it
+        sums overflow, whatever the number of days (measured 24/12/2026 on ``Classe``: 06/10 to
+        24/12 answers, 24/09 to 24/10 redirects, and so do the single days 01/10 and 05/10). The
+        download refuses a redirect. Narrowing the range helps isolate the offending day, but a
+        day that redirects alone cannot be read for that cut through this reader.
     dt_reference : datetime.date, optional
         The day keying the daily cache; defaults to today. An answer without ``dt_end``
         among its days is not kept in the cache while ``dt_end`` reaches this day, since the
@@ -164,9 +166,10 @@ def read_stock_by(
         When ``str_kind`` is not one of the six cuts, ``dt_end`` precedes ``dt_start``, or the
         page does not parse: a changed header, a row that is not four cells wide, a day whose
         categories do not add up to its ``Total do dia``, or an unparsed ``Data do Estoque``
-        block, stock days without the results footer (a cut-off page), a day with categories but
-        not exactly one ``Total do dia`` (or the reverse), a returned ``DATA_DO_ESTOQUE`` outside
-        ``[dt_start, dt_end]`` or a currency other than R$. A refused page is deleted from the
+        block, no results footer after the last stock day (a cut-off page), a day printed twice,
+        a day with categories but not exactly one ``Total do dia`` (or the reverse), a returned
+        ``DATA_DO_ESTOQUE`` outside ``[dt_start, dt_end]`` or a currency other than R$ (header-only
+        days included). A refused page is deleted from the
         cache first, so a retry downloads it again.
     """
     _require_kind(str_kind)

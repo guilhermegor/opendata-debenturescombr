@@ -475,3 +475,81 @@ def test_read_stock_by_accepts_pandas_timestamps(tmp_path: Path) -> None:
         fn_download=partial(_copy_fixture, str_name="estoquepor_r_Forma.html"),
     )
     assert sorted(df_stock["DATA_DO_ESTOQUE"].unique()) == [date(2026, 12, 15), date(2026, 12, 16)]
+
+
+def _cache_page(tmp_path: Path, *, str_body: str) -> Path:
+    """Cache a hand-built ``Forma`` page for 15 to 16/12/2026 and return its path."""
+    path_page = tmp_path / "snd-stock-by-forma-20261215-20261216_20261221.html"
+    path_page.write_bytes(f"<html>{str_body}{STR_FOOTER}</html>".encode("latin-1"))
+    return path_page
+
+
+def test_read_stock_by_rejects_a_header_only_day_outside_the_range(tmp_path: Path) -> None:
+    """A day with no category has no frame row, yet it still must lie in the range asked for."""
+    path_page = _cache_page(
+        tmp_path,
+        str_body=_block("17/12/2026") + _block("16/12/2026", list_rows=[STR_CATEGORY, STR_TOTAL]),
+    )
+    with pytest.raises(ValueError, match="2026-12-17, outside the requested 2026-12-15 to"):
+        _read_cached(tmp_path)
+    assert not path_page.exists()
+
+
+def test_read_stock_by_rejects_a_header_only_day_in_another_currency(tmp_path: Path) -> None:
+    """A bare header printed in US$ is refused and evicted like a full day in US$."""
+    path_page = _cache_page(tmp_path, str_body=_block("15/12/2026").replace("R$", "US$"))
+    with pytest.raises(ValueError, match=r"currency 'US\$', not R\$"):
+        _read_cached(tmp_path)
+    assert not path_page.exists()
+
+
+def test_read_stock_by_keeps_a_header_only_day_inside_the_range(tmp_path: Path) -> None:
+    """A bare header on a day of the range is the ``Tipo`` shape and is not an error."""
+    _cache_page(tmp_path, str_body=_block("15/12/2026"))
+    df_stock = read_stock_by(
+        "Forma",
+        dt_start=DT_START,
+        dt_end=DT_END,
+        dt_reference=DT_DAY,
+        path_cache_dir=tmp_path,
+        fn_download=_fail_download,
+    )
+    assert df_stock.empty
+
+
+def test_parse_stock_by_rejects_a_footer_that_precedes_the_last_block() -> None:
+    """A footer marker earlier on the page does not vouch for a block printed after it."""
+    str_day = _block("15/12/2026", list_rows=[STR_CATEGORY, STR_TOTAL])
+    with pytest.raises(ValueError, match="no results footer"):
+        _parse(STR_FOOTER + str_day, str_footer="")
+
+
+def test_parse_stock_by_accepts_the_footer_after_the_last_block() -> None:
+    """The footer after every block is the shape of a complete page."""
+    str_pages = _block("15/12/2026", list_rows=[STR_CATEGORY, STR_TOTAL]) + _block("16/12/2026")
+    assert _parse(str_pages)["DATA_DO_ESTOQUE"].astype(str).tolist() == ["2026-12-15"]
+
+
+def test_parse_stock_by_names_the_date_printed_twice() -> None:
+    """Two blocks of one day fail with the date and the count, before any sum."""
+    str_day = _block("15/12/2026", list_rows=[STR_CATEGORY, STR_TOTAL])
+    with pytest.raises(ValueError, match="stock day 15/12/2026 2 times"):
+        _parse(str_day + str_day)
+
+
+def test_parse_stock_by_does_not_take_a_starred_total_for_a_total() -> None:
+    """``*Total do dia`` never appears live (six cuts, 55 days each); if it did, it is no total."""
+    str_starred = _row("<b>*Total do dia</b>", "1,00", "2,00", "3,00")
+    with pytest.raises(ValueError, match="has 2 categories and 0"):
+        _parse(_block("15/12/2026", list_rows=[STR_CATEGORY, str_starred]))
+
+
+def test_read_stock_by_evicts_a_page_that_does_not_decode(
+    *, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A page the codec refuses is deleted like any refused page (``latin-1`` never fails)."""
+    monkeypatch.setattr("opendata_debenturescombr.stock_by.STR_SND_ENCODING", "ascii")
+    path_page = _bad_page(tmp_path, str_old="Mercado", str_new="Mercádo")
+    with pytest.raises(UnicodeDecodeError):
+        _read_cached(tmp_path)
+    assert not path_page.exists()
