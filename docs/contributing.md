@@ -39,6 +39,8 @@ poe lint                # ruff + mypy + codespell + pydocstyle + shell/sql/yaml 
 
 O CI roda os mesmos gates em todo pull request; mantenha-os verdes localmente antes de enviar.
 
+Um novo push no mesmo pull request cancela a execução de CI anterior (`concurrency` com `cancel-in-progress` apenas em eventos `pull_request`): só a execução do último commit roda a matriz completa, macOS incluído. Pushes em `main`, tags, releases (`workflow_call`) e `workflow_dispatch` nunca são cancelados.
+
 ## Verificando o pacote construído
 
 Antes de abrir um PR de release, confirme que o wheel realmente é construído e importado — isso
