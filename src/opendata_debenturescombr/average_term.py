@@ -102,9 +102,9 @@ def _parse_export(path_export: Path) -> pd.DataFrame:
 
 
 @type_checker
-def _require_rows(df_typed: pd.DataFrame, *, bool_unfiltered: bool) -> pd.DataFrame:
+def _require_rows(df_typed: pd.DataFrame, *, bool_undated: bool) -> pd.DataFrame:
     """Refuse a zero-row frame from an undated export, which covers thousands of assets."""
-    if bool_unfiltered and df_typed.empty:
+    if bool_undated and df_typed.empty:
         raise ValueError("SND average term export has no rows without a date range: source broken")
     return df_typed
 
@@ -121,13 +121,27 @@ def _check_range(*, dt_issue_start: date | None, dt_issue_end: date | None) -> N
 
 
 @type_checker
-def _parse_or_evict(path_export: Path, *, bool_unfiltered: bool) -> pd.DataFrame:
+def _parse_or_evict(path_export: Path, *, bool_undated: bool) -> pd.DataFrame:
     """Parse the cached export, deleting it from the cache when the source refuses parsing."""
     try:
-        return _require_rows(_parse_export(path_export), bool_unfiltered=bool_unfiltered)
+        df_typed = _require_rows(_parse_export(path_export), bool_undated=bool_undated)
     except (ValueError, ContractError):
         path_export.unlink(missing_ok=True)
         raise
+    return _drop_empty_cache(df_typed, path_export=path_export)
+
+
+@type_checker
+def _drop_empty_cache(df_typed: pd.DataFrame, *, path_export: Path) -> pd.DataFrame:
+    """Keep an empty dated result out of the cache and return the frame unchanged.
+
+    A range matching nothing is legitimate, but a briefly broken header-only reply would
+    otherwise stay cached for the whole day; the cost is one download on every repeated call
+    of that range.
+    """
+    if df_typed.empty:
+        path_export.unlink(missing_ok=True)
+    return df_typed
 
 
 @type_checker
@@ -173,6 +187,8 @@ def read_average_term(
         ``date`` (``Indeterminada``, a perpetual debenture's maturity, is missing, and so is a
         maturity the source leaves blank or ``-``: the two are deliberately conflated), terms in
         years as ``Decimal``, then the provenance columns.
+        A dated range that matches nothing returns an
+        empty frame (same dtypes), not cached: every repeated call downloads again.
 
     Raises
     ------
@@ -200,12 +216,13 @@ def read_average_term(
         bool_use_cache=bool_use_cache,
         fn_download=fn_download,
     )
-    bool_unfiltered = not any([dt_issue_start, dt_issue_end])
-    df_typed = _parse_or_evict(path_export, bool_unfiltered=bool_unfiltered)
+    bool_undated = not any([dt_issue_start, dt_issue_end])
+    str_content_hash = hashlib.sha256(path_export.read_bytes()).hexdigest()
+    df_typed = _parse_or_evict(path_export, bool_undated=bool_undated)
     return stamp_provenance(
         df_typed,
         str_url=str_url,
         cls_contract=CONTRACT_AVERAGE_TERM,
-        str_content_hash=hashlib.sha256(path_export.read_bytes()).hexdigest(),
+        str_content_hash=str_content_hash,
         str_package_version=resolve_package_version("opendata-debenturescombr"),
     )

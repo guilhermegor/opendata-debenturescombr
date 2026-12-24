@@ -325,7 +325,7 @@ def test_read_average_term_accepts_an_empty_filtered_export(
         fn_download=partial(_record_and_serve, bytes_export=_empty_export(), list_urls=[]),
         **dict_filter,
     )
-    assert len(df_empty) == 0
+    assert (len(df_empty), list(tmp_path.glob("*.txt"))) == (0, [])
 
 
 @pytest.mark.parametrize("bool_excluded", [False, True])
@@ -340,6 +340,7 @@ def test_read_average_term_rejects_an_empty_status_only_export(
             path_cache_dir=tmp_path,
             fn_download=partial(_record_and_serve, bytes_export=_empty_export(), list_urls=[]),
         )
+    assert not list(tmp_path.glob("*.txt"))
 
 
 def test_read_average_term_compares_a_range_by_day_not_by_time(tmp_path: Path) -> None:
@@ -407,6 +408,17 @@ def test_read_average_term_end_date_alone_reaches_the_url(tmp_path: Path) -> Non
 def test_read_average_term_excluded_false_reaches_the_url(tmp_path: Path) -> None:
     """``bool_excluded=False`` asks for the registered assets only (``Op_exc=False``)."""
     assert _read_recording(tmp_path, bool_excluded=False)[0].endswith("&Op_exc=False")
+
+
+def test_read_average_term_keys_the_cache_by_date_range(tmp_path: Path) -> None:
+    """Different ``dt_issue_start``/``dt_issue_end`` never share a cache file."""
+    list_urls = [
+        *_read_recording(tmp_path, dt_issue_start=date(2026, 1, 1)),
+        *_read_recording(tmp_path, dt_issue_start=date(2026, 1, 2)),
+        *_read_recording(tmp_path, dt_issue_end=date(2026, 1, 1)),
+        *_read_recording(tmp_path, dt_issue_start=date(2026, 1, 1)),
+    ]
+    assert (len(list_urls), len(list(tmp_path.glob("*.txt")))) == (3, 3)
 
 
 def test_read_average_term_caches_one_file_per_filter_set(tmp_path: Path) -> None:
