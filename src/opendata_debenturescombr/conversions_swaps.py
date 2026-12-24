@@ -22,6 +22,7 @@ from opendata_debenturescombr._internal.config.contracts.conversions_swaps impor
 from opendata_debenturescombr._internal.utils.conversions_swaps_frame import (
     normalise_conversions_swaps,
     require_row_width,
+    wrap_parser_error,
 )
 from opendata_debenturescombr._internal.utils.daily_cache import (
     download_daily,
@@ -57,15 +58,16 @@ def _parse_export(bytes_export: bytes) -> pd.DataFrame:
     with tempfile.TemporaryDirectory() as str_tmp:
         path_body = Path(str_tmp) / "body.csv"
         path_body.write_bytes(bytes_body)
-        df_raw = read_table(
-            path_body,
-            str_sheet="",
-            dict_dtypes=dict.fromkeys(CONTRACT_CONVERSIONS_SWAPS.tuple_required, "str"),
-            cls_contract=CONTRACT_CONVERSIONS_SWAPS,
-            str_csv_sep="\t",
-            str_encoding=STR_SND_ENCODING,
-            int_csv_quoting=csv.QUOTE_NONE,
-        )
+        with wrap_parser_error():
+            df_raw = read_table(
+                path_body,
+                str_sheet="",
+                dict_dtypes=dict.fromkeys(CONTRACT_CONVERSIONS_SWAPS.tuple_required, "str"),
+                cls_contract=CONTRACT_CONVERSIONS_SWAPS,
+                str_csv_sep="\t",
+                str_encoding=STR_SND_ENCODING,
+                int_csv_quoting=csv.QUOTE_NONE,
+            )
     require_row_width(bytes_body, str_encoding=STR_SND_ENCODING)
     return normalise_conversions_swaps(df_raw)
 
@@ -107,12 +109,14 @@ def read_conversions_swaps(
     ------
     ValueError
         When the export has no header row, the header has an extra column, a row has the wrong
-        width (a trailing tab moved from the header into the rows included), or no asset code or
-        one holding ``"``, or a date cell holds text of another shape (the cached export is then
-        evicted). The width check runs after the parse on purpose: run first, it would turn a
-        missing column into a width error instead of :class:`ContractError`. Pandas shifts a wider
-        first row into an index (the width check then rejects it), while a wider later row raises
-        its own ``ParserError``, also a ``ValueError``. A line of spaces between the data and
+        width (a trailing tab moved from the header into the rows included), or no asset code,
+        or any text cell holds ``"``, or a date cell holds text of another shape (the cached
+        export is then evicted). The width check runs after the parse on purpose: run first, it
+        would turn a missing column into a width error instead of :class:`ContractError`. Pandas
+        shifts a wider
+        first row into an index (the width check then rejects it), while a wider later row makes
+        pandas raise ``ParserError``, re-raised as a ``ValueError`` naming the export (the
+        original is its ``__cause__``). A line of spaces between the data and
         ``NOTAS:`` fails as a row of unexpected width, on purpose.
     ContractError
         When a required column is missing from the header (evicted too).

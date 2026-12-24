@@ -333,31 +333,35 @@ def test_read_conversions_swaps_rejects_a_trailing_tab_moved_to_the_rows(tmp_pat
     assert not list(tmp_path.glob("*.txt"))
 
 
-def test_read_conversions_swaps_keeps_a_stray_quote_inside_its_cell(tmp_path: Path) -> None:
-    """A lone ``"`` is literal text and never merges the next rows into one cell."""
-    str_rows = _STR_ROW.format(fim="").replace("EMP", '"EMP X') + _STR_ROW.format(fim="").replace(
-        "AAAA11", "BBBB11"
-    )
-    df_out = _read_text(_STR_HEAD + str_rows, path_cache=tmp_path)
-    assert df_out["CODIGO_DO_ATIVO"].tolist() == ["AAAA11", "BBBB11"]
-    assert df_out["NOME_DA_EMPRESA"].tolist() == ['"EMP X', "EMP"]
-
-
-def test_read_conversions_swaps_rejects_a_quoted_asset_code(tmp_path: Path) -> None:
-    """A quoted data cell keeps its quotes under ``QUOTE_NONE``, so the code is refused."""
-    str_row = _STR_ROW.format(fim="").replace("AAAA11", '"AAAA11"')
-    with pytest.raises(ValueError, match="asset code with a quote"):
+@pytest.mark.parametrize(
+    ("str_old", "str_new"),
+    [
+        ("AAAA11", '"AAAA11"'),
+        ("EMP", '"EMP X'),
+        ("01/11/2002", '"01/11/2002'),
+        ("\tx\t", '\t"x\t'),
+        ("Registrado", 'Registrado"'),
+    ],
+)
+def test_read_conversions_swaps_rejects_a_quote_in_any_text_column(
+    *, tmp_path: Path, str_old: str, str_new: str
+) -> None:
+    """A quoted data cell keeps its quotes under ``QUOTE_NONE``, so any column's is refused."""
+    str_row = _STR_ROW.format(fim="").replace(str_old, str_new)
+    with pytest.raises(ValueError, match="cell with a quote"):
         _read_text(_STR_HEAD + str_row, path_cache=tmp_path)
     assert not list(tmp_path.glob("*.txt"))
 
 
-def test_read_conversions_swaps_surfaces_a_later_wider_row_as_a_parser_error(
-    tmp_path: Path,
-) -> None:
-    """A normal row then a wider one fails in the pandas parse and evicts the cache."""
+def test_read_conversions_swaps_wraps_a_later_wider_row_parser_error(tmp_path: Path) -> None:
+    """A normal row then a wider one fails in the pandas parse as an SND-context ValueError."""
     str_wide = _STR_ROW.format(fim="").rstrip() + "\tx\ty\tz\r\n"
-    with pytest.raises(pd.errors.ParserError):
+    with pytest.raises(
+        ValueError, match="conversions and swaps export could not be parsed"
+    ) as info:
         _read_text(_STR_HEAD + _STR_ROW.format(fim="") + str_wide, path_cache=tmp_path)
+    assert type(info.value) is ValueError
+    assert isinstance(info.value.__cause__, pd.errors.ParserError)
     assert not list(tmp_path.glob("*.txt"))
 
 

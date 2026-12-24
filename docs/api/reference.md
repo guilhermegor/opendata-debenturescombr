@@ -496,10 +496,10 @@ proveniência `url`, `updated_at`, `source_key`, `package_version`, `ingestion_r
 `Indeterminado`, em qualquer caixa), e qualquer célula com `-` fica vazia (na exportação real,
 `CLASSE`). As células são separadas só por tabulação (aspas são texto literal). Cabeçalho com
 coluna extra, linha de largura errada (inclusive mais larga que o cabeçalho), linha sem
-`CODIGO_DO_ATIVO` ou data malformada levantam `ValueError`, e coluna obrigatória ausente levanta
+`CODIGO_DO_ATIVO`, aspas em qualquer coluna de texto ou data malformada levantam `ValueError`, e coluna obrigatória ausente levanta
 `ContractError`; ambos removem o arquivo do cache. Espaços depois da última coluna são
 preenchimento, não dado; uma linha só de espaços entre os dados e `NOTAS:` falha de propósito (a fonte
-nunca emite essa linha), e um código com aspas também. A checagem de largura roda depois da leitura do pandas, para que coluna ausente continue
+nunca emite essa linha), e uma célula com aspas também (a exportação real de 2026-12-24 não traz nenhuma aspa, em coluna alguma). Uma linha mais larga que o cabeçalho depois de uma linha normal faz o pandas levantar `ParserError`, relançado como `ValueError` que nomeia a exportação (o erro original fica em `__cause__`). A checagem de largura roda depois da leitura do pandas, para que coluna ausente continue
 `ContractError`.
 
 ```python
